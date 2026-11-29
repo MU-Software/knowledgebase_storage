@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Response, status
 from sqlalchemy import text
 
-from backend.dependencies import dbDI, notesDirDI
+from backend.dependencies import dbDI, notesDirDI, settingsDI
 
 router = APIRouter(tags=["meta"], include_in_schema=False)
 
@@ -14,7 +14,7 @@ async def livez() -> dict[str, str]:
 
 
 @router.get("/readyz")
-async def readyz(session: dbDI, notes_dir: notesDirDI, response: Response) -> dict[str, object]:
+async def readyz(session: dbDI, notes_dir: notesDirDI, settings: settingsDI, response: Response) -> dict[str, object]:
     checks: dict[str, str] = {}
 
     try:
@@ -28,5 +28,5 @@ async def readyz(session: dbDI, notes_dir: notesDirDI, response: Response) -> di
 
     if failed := [name for name, result in checks.items() if result != "ok"]:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return {"status": "not ready", "failed": failed, "checks": checks}
-    return {"status": "ready", "checks": checks}
+        return {"status": "not ready", "failed": failed, "checks": checks, "commit": settings.git_commit or None}
+    return {"status": "ready", "checks": checks, "commit": settings.git_commit or None}

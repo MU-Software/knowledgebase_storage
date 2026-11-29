@@ -50,7 +50,7 @@ frontend-build:
 	mkdir -p backend/frontend && cp frontend/dist/index.html backend/frontend/index.html
 
 docker-build:
-	$(CONTAINER_ENGINE) build -f dockerfiles/backend.dockerfile -t $(IMAGE_NAME):$(TAG_NAME) .
+	$(CONTAINER_ENGINE) build -f dockerfiles/backend.dockerfile --build-arg GIT_COMMIT=$$(git rev-parse HEAD) -t $(IMAGE_NAME):$(TAG_NAME) .
 
 hook-install:
 	uv run prek install -f

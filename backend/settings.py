@@ -42,6 +42,7 @@ class ProjectSetting(BaseSettings):
     https_enabled: bool = False
     secret_key: SecretStr = Field(default_factory=lambda: SecretStr(token_hex(32)))
     worker_api_key: SecretStr | None = None
+    git_commit: str = ""
 
     database: DatabaseSetting
 

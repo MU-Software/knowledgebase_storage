@@ -49,5 +49,8 @@ COPY --from=frontend-builder /frontend/dist/index.html ./backend/frontend/index.
 
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
 
+ARG GIT_COMMIT=""
+ENV GIT_COMMIT=${GIT_COMMIT}
+
 EXPOSE 8006
 CMD ["python", "-m", "backend"]
