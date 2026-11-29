@@ -16,17 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
-
-      - run: uv sync --locked
-
-      - run: uv run ruff check backend hooks tools
-      - run: uv run ruff format --check backend hooks tools
-      - run: uv run ty check
-
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: frontend/package.json
@@ -35,11 +30,17 @@ jobs:
           node-version-file: frontend/.nvmrc
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/prek
+          key: prek-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
+      - run: uv sync --locked
       - run: pnpm install --frozen-lockfile
         working-directory: frontend
-      - run: pnpm check
-        working-directory: frontend
+
+      - run: uv run prek run --all-files --show-diff-on-failure
+      - run: uv run prek run --all-files --show-diff-on-failure --stage pre-push
 
   build-and-push:
     needs: check
