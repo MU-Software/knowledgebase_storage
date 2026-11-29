@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from httpx import AsyncClient, HTTPStatusError, ReadTimeout, Timeout, TransportError, codes
 
-from backend.summarizers.base import ANSWER_TOKENS, ProviderDownError, Summarizer, braced
+from backend.summarizers.base import ANSWER_TOKENS, HAN_RANGES, Summarizer, braced
 
 if TYPE_CHECKING:
     from backend.schemas import LLMProviderResolved
@@ -16,6 +16,19 @@ logger = logging.getLogger(__name__)
 
 RETRY_SECONDS = (5.0, 20.0)
 ERROR_BODY_CHARS = 500
+NO_HAN = '^(?:[^"\\\\\\x00-\\x1F\\x7F' + HAN_RANGES + '\\U00020000-\\U0003FFFF]|\\\\["\\\\/bfnrt]|\\\\u00[0-9a-fA-F]{2})*$'
+UNPATTERNED = frozenset({"enum", "const", "pattern", "format"})
+
+
+def hanless(schema: object) -> object:
+    if isinstance(schema, list):
+        return [hanless(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    shaped = {key: hanless(value) for key, value in schema.items()}
+    if shaped.get("type") == "string" and not UNPATTERNED & shaped.keys():
+        shaped["pattern"] = NO_HAN
+    return shaped
 
 
 class LlamaCppSummarizer(Summarizer):
@@ -40,8 +53,8 @@ class LlamaCppSummarizer(Summarizer):
             except TransportError as exc:
                 if wait is None or isinstance(exc, ReadTimeout):
                     message = f"no answer from {self.client.base_url}: {exc!r}"
-                    raise ProviderDownError(message) from exc
-                logger.warning("the server dropped the request (%s); trying again in %.0fs", exc, wait)
+                    raise RuntimeError(message) from exc
+                logger.warning("the server dropped the request (%r); trying again in %.0fs", exc, wait)
             else:
                 if response.status_code < codes.INTERNAL_SERVER_ERROR or wait is None:
                     break
@@ -49,10 +62,7 @@ class LlamaCppSummarizer(Summarizer):
             await asyncio.sleep(wait)
         if response.is_error:
             message = f"{response.status_code} from {response.request.url}: {response.text[:ERROR_BODY_CHARS]}"
-            error = HTTPStatusError(message, request=response.request, response=response)
-            if response.status_code >= codes.INTERNAL_SERVER_ERROR:
-                raise ProviderDownError(message) from error
-            raise error
+            raise HTTPStatusError(message, request=response.request, response=response)
         return response.json()
 
     def overflowed(self, exc: Exception) -> bool:
@@ -67,7 +77,10 @@ class LlamaCppSummarizer(Summarizer):
             "chat_template_kwargs": {"enable_thinking": bool(settings.get("thinking", False))},
         }
         if schema is not None:
-            payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "result", "schema": schema}}
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "result", "schema": hanless(schema) if self.bans_han else schema},
+            }
         return payload
 
     async def turn(

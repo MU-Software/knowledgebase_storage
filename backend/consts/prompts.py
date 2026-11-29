@@ -2,6 +2,14 @@ from __future__ import annotations
 
 from backend.models import PromptStage
 
+HAN_LANGUAGES = ("chinese", "japanese")
+WITHOUT_HAN = "{language} (never Chinese characters or Chinese words)"
+
+
+def bans_han(language: str) -> bool:
+    return not any(name in language.lower() for name in HAN_LANGUAGES)
+
+
 SESSION_EXPLORE = """\
 You are about to write knowledge-base entries from part of a development session log.
 First check the repository, so that what you write about code is what the repository actually holds.

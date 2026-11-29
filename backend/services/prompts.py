@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Annotated
 
 from fastapi import Depends
 
-from backend.consts.prompts import DEFAULTS
+from backend.consts.prompts import DEFAULTS, WITHOUT_HAN, bans_han
 from backend.models import Prompt, PromptStage, PromptStatus
 from backend.repositories.prompt import PromptRepository, promptRepositoryDI
 from backend.repositories.setting import runtimeSettingRepositoryDI
@@ -40,6 +40,8 @@ class PromptService(ServiceImpl[PromptRepository]):
     async def resolved(self) -> dict[str, dict[str, object]]:
         await self.seed()
         language = (await self.runtime.get()).document_language
+        if bans_han(language):
+            language = WITHOUT_HAN.format(language=language)
         return {
             stage.value: {
                 "id": str(prompt.id),

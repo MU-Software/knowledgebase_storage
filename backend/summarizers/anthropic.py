@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
 
-from anthropic import APIConnectionError, APIStatusError, AsyncAnthropic, Timeout
+from anthropic import APIStatusError, AsyncAnthropic, Timeout
 
 from backend.models import REASONING_TOKENS
-from backend.summarizers.base import OUTPUT_TOKENS, OutOfCreditError, ProviderDownError, Summarizer
+from backend.summarizers.base import OUTPUT_TOKENS, OutOfCreditError, Summarizer
 
 if TYPE_CHECKING:
     from anthropic.types import Message, MessageParam
@@ -37,16 +36,12 @@ class AnthropicSummarizer(Summarizer):
                 model=self.model, max_tokens=min(max_tokens + self.reasoning_tokens, OUTPUT_TOKENS), messages=messages, **extra
             ) as stream:
                 message = await stream.get_final_message()
-        except APIConnectionError as exc:
-            raise ProviderDownError(str(exc)) from exc
         except APIStatusError as exc:
             error = exc.body.get("error") if isinstance(exc.body, dict) else None
             details = error.get("details") if isinstance(error, dict) else None
             code = details.get("error_code") if isinstance(details, dict) else None
             if exc.type == "billing_error" or code == "enforced_spend_limit_reached" or "credit balance" in exc.message.lower():
                 raise OutOfCreditError(exc.message) from exc
-            if exc.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR or exc.type in ("api_error", "overloaded_error"):
-                raise ProviderDownError(exc.message) from exc
             raise
         if message.stop_reason in ("refusal", "max_tokens", "model_context_window_exceeded"):
             category = message.stop_details.category if message.stop_details else None

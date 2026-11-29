@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
+from backend.consts.prompts import WITHOUT_HAN, bans_han
 from backend.schemas import NoteRelations, ProjectOverview, SummaryResult
 
 SYSTEM_PROMPT_TEMPLATE = """\
@@ -83,7 +84,7 @@ CHARS_PER_TOKEN = 2.0
 
 
 def system_prompt(language: str) -> str:
-    return SYSTEM_PROMPT_TEMPLATE.format(language=language)
+    return SYSTEM_PROMPT_TEMPLATE.format(language=WITHOUT_HAN.format(language=language) if bans_han(language) else language)
 
 
 def estimate_tokens(text: str) -> int:

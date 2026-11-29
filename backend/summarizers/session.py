@@ -152,7 +152,8 @@ class SessionPipeline:
                 continue
             if verdict.verdict not in WRONG or not verdict.evidence.strip():
                 continue
-            if wanted := self.rewritten(observation.text, verdict.correction):
+            wanted = self.rewritten(observation.text, verdict.correction)
+            if wanted and not self.summarizer.adds_han(wanted, observation.text):
                 logger.info("the repository contradicts a claim, rewriting it: %s", verdict.evidence[:200])
                 observation.text = wanted
                 corrected += 1

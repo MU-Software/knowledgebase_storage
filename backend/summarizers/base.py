@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Self, TypeVar
 
 from pydantic import BaseModel
 
+from backend.consts.prompts import bans_han
 from backend.models import MIN_BUDGET_TOKENS, MIN_CONTEXT_TOKENS, PROMPT_OVERHEAD_TOKENS
 from backend.schemas import LinkVerdict, NoteRelations, SummaryResult
 from backend.summarizers import prompt
@@ -35,14 +37,12 @@ SHRINKS = 2
 MIN_TOOL_TOKENS = 2000
 ROUND_SHARE = 0.5
 MIN_RESULT_CHARS = 1000
+HAN_RANGES = "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+HAN = re.compile(f"[{HAN_RANGES}\U00020000-\U0003ffff]")
 R = TypeVar("R", bound=BaseModel)
 
 
 class OutOfCreditError(RuntimeError):
-    pass
-
-
-class ProviderDownError(RuntimeError):
     pass
 
 
@@ -117,6 +117,7 @@ class Summarizer(ABC):
         self.effort = provider.effort
         self.context_tokens = provider.context_tokens
         self.language = language
+        self.bans_han = bans_han(language)
 
     async def __aenter__(self) -> Self:
         return self
@@ -142,6 +143,9 @@ class Summarizer(ABC):
     def overflowed(self, exc: Exception) -> bool:
         del exc
         return False
+
+    def adds_han(self, text: str, source: str) -> bool:
+        return self.bans_han and bool(set(HAN.findall(text)) - set(HAN.findall(source)))
 
     async def answered(
         self, messages: list[dict[str, Any]], specs: list[dict[str, Any]], schema: dict[str, Any] | None, settings: dict[str, Any], *, last: bool
@@ -253,7 +257,11 @@ class Summarizer(ABC):
         if prompt.estimate_tokens(user) * 2 > self.budget:
             msg = f"{name} and its counterpart do not fit the context budget of this provider"
             raise ValueError(msg)
-        return (await self.complete(str(stage.get("system", "")), user, settings=stage)).strip() + "\n"
+        merged = (await self.complete(str(stage.get("system", "")), user, settings=stage)).strip() + "\n"
+        if self.adds_han(merged, user):
+            msg = f"the merged {name} has Chinese characters that none of its documents has"
+            raise ValueError(msg)
+        return merged
 
     async def judge_pair(self, records: list[dict[str, Any]], stage: dict[str, Any]) -> LinkVerdict:
         body = prompt.first_that_fits(prompt.render_documents(records), self.budget)

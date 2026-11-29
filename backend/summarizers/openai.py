@@ -3,10 +3,10 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from openai import APIConnectionError, APIStatusError, AsyncOpenAI, BadRequestError, Timeout
+from openai import APIStatusError, AsyncOpenAI, BadRequestError, Timeout
 
 from backend.models import REASONING_TOKENS
-from backend.summarizers.base import OUTPUT_TOKENS, OutOfCreditError, ProviderDownError, Summarizer
+from backend.summarizers.base import OUTPUT_TOKENS, OutOfCreditError, Summarizer
 
 if TYPE_CHECKING:
     from openai.types.responses import Response
@@ -50,13 +50,9 @@ class OpenAISummarizer(Summarizer):
                 store=False,
                 **extra,
             )
-        except APIConnectionError as exc:
-            raise ProviderDownError(str(exc)) from exc
         except APIStatusError as exc:
             if exc.status_code == HTTPStatus.PAYMENT_REQUIRED or exc.code in CREDIT_CODES or exc.type in CREDIT_CODES:
                 raise OutOfCreditError(exc.message) from exc
-            if exc.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
-                raise ProviderDownError(exc.message) from exc
             raise
 
     async def turn(
