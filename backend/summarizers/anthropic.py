@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 from anthropic import APIStatusError, AsyncAnthropic, Timeout
 
-from backend.summarizers.base import OUTPUT_TOKENS, REASONING_TOKENS, OutOfCreditError, Summarizer
+from backend.models import REASONING_TOKENS
+from backend.summarizers.base import OUTPUT_TOKENS, OutOfCreditError, Summarizer
 
 if TYPE_CHECKING:
     from anthropic.types import Message, MessageParam
@@ -39,7 +40,7 @@ class AnthropicSummarizer(Summarizer):
             if exc.type == "billing_error" or code == "enforced_spend_limit_reached" or "credit balance" in exc.message.lower():
                 raise OutOfCreditError(exc.message) from exc
             raise
-        if message.stop_reason in ("refusal", "max_tokens"):
+        if message.stop_reason in ("refusal", "max_tokens", "model_context_window_exceeded"):
             category = message.stop_details.category if message.stop_details else None
             reason = f"stopped with {message.stop_reason}" + (f" ({category})" if category else "")
             raise RuntimeError(reason)

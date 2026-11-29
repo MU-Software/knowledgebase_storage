@@ -57,7 +57,9 @@ async def create_provider(payload: LLMProviderCreate, repository: llmProviderRep
 @router.patch("/llm-providers/{provider_id}")
 async def update_provider(provider_id: UUID, payload: LLMProviderUpdate, repository: llmProviderRepositoryDI) -> LLMProviderPublic:
     provider = await repository.retrieve_by_id(provider_id)
-    provider.sqlmodel_update(payload.model_dump(exclude_unset=True, exclude_none=True))
+    changes = payload.model_dump(exclude_unset=True, exclude_none=True)
+    LLMProviderCreate.model_validate({**provider.model_dump(), **changes})
+    provider.sqlmodel_update(changes)
     return _public(await repository.save(provider))
 
 

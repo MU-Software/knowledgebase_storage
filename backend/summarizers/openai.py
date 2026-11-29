@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING, Any
 
 from openai import APIStatusError, AsyncOpenAI, BadRequestError, Timeout
 
-from backend.summarizers.base import OUTPUT_TOKENS, REASONING_TOKENS, OutOfCreditError, Summarizer
+from backend.models import REASONING_TOKENS
+from backend.summarizers.base import OUTPUT_TOKENS, OutOfCreditError, Summarizer
 
 if TYPE_CHECKING:
     from backend.schemas import LLMProviderResolved

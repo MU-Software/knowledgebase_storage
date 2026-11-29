@@ -5,11 +5,12 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 from uuid import UUID
 
 import frontmatter
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from backend.consts.notes import project_of
 from backend.models import (
     MIN_CONTEXT_TOKENS,
+    REASONING_TOKENS,
     JobBase,
     JobKind,
     JobStatus,
@@ -524,6 +525,14 @@ class LLMProviderCreate(LLMProviderBase):
     name: str = Field(min_length=1)
     model: str = Field(min_length=1)
     api_key: str = ""
+
+    @model_validator(mode="after")
+    def leave_room_for_reasoning(self) -> Self:
+        floor = MIN_CONTEXT_TOKENS + (0 if self.kind == ProviderKind.LLAMA else REASONING_TOKENS)
+        if self.context_tokens < floor:
+            msg = f"context_tokens must be at least {floor} for the {self.kind} kind"
+            raise ValueError(msg)
+        return self
 
 
 class LLMProviderUpdate(BaseModel):
