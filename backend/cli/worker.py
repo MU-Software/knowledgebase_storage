@@ -17,7 +17,7 @@ from httpx import AsyncClient, Response, codes
 from backend.models import JobKind
 from backend.schemas import SessionItem, SessionNote, WorkerConfig
 from backend.summarizers import build_summarizer
-from backend.summarizers.base import TOOL_FAILED, OutOfCreditError, Toolbox
+from backend.summarizers.base import TOOL_FAILED, OutOfCreditError, ProviderDownError, Toolbox
 from backend.summarizers.session import MAX_VERIFIED, SessionCheckpoint, SessionPipeline
 
 if TYPE_CHECKING:
@@ -32,6 +32,8 @@ API_TIMEOUT_SECONDS = 60.0
 FALLBACK_POLL_SECONDS = 15.0
 HEARTBEAT_SECONDS = 300.0
 CREDIT_REST_SECONDS = 3600
+DOWN_AFTER = 3
+DOWN_REST_SECONDS = 300
 PROGRESS_TIMEOUT_SECONDS = 10.0
 MAX_ERROR_LENGTH = 2000
 
@@ -104,9 +106,32 @@ class Progress:
 class Gate:
     inflight: dict[str, int] = field(default_factory=dict)
     resting: dict[str, float] = field(default_factory=dict)
+    downs: dict[str, set[str]] = field(default_factory=dict)
+    rests: dict[str, int] = field(default_factory=dict)
 
     def rest_left(self, name: str) -> float:
         return max(self.resting.get(name, 0.0) - time.monotonic(), 0.0)
+
+    def recovered(self, name: str) -> None:
+        self.downs.pop(name, None)
+        self.rests.pop(name, None)
+
+    def note(self, name: str, job_id: str, exc: Exception) -> None:
+        if isinstance(exc, OutOfCreditError):
+            self.rest(name, CREDIT_REST_SECONDS)
+            return
+        if not isinstance(exc, ProviderDownError):
+            self.recovered(name)
+            return
+        failed = self.downs.setdefault(name, set())
+        failed.add(job_id)
+        if len(failed) >= DOWN_AFTER:
+            self.rests[name] = rests = self.rests.get(name, 0) + 1
+            self.rest(name, min(DOWN_REST_SECONDS * 2 ** (rests - 1), CREDIT_REST_SECONDS))
+
+    def rest(self, name: str, wait: int) -> None:
+        logger.warning("provider %s rests for %ds", name, wait)
+        self.resting[name] = time.monotonic() + wait
 
     @contextmanager
     def seat(self, provider: LLMProviderResolved) -> Generator[bool]:
@@ -377,13 +402,13 @@ async def process(api: AsyncClient, job: dict[str, Any], config: WorkerConfig, f
             except Exception as exc:  # noqa: BLE001
                 logger.warning("provider %s failed on job %s: %s", provider.name, job_id, exc)
                 errors.append(f"{provider.name}: {exc}")
+                gate.note(provider.name, job_id, exc)
                 if isinstance(exc, OutOfCreditError):
-                    logger.warning("provider %s is out of credit, so it rests for %ds", provider.name, CREDIT_REST_SECONDS)
-                    gate.resting[provider.name] = time.monotonic() + CREDIT_REST_SECONDS
                     rest = rest or CREDIT_REST_SECONDS
                 else:
                     failed = True
                 continue
+            gate.recovered(provider.name)
 
         priorities = {known.name: known.priority for known in config.providers}
         credited = progress.checkpoint.credited(provider.name, priorities) if progress.checkpoint else provider.name
@@ -505,6 +530,8 @@ async def supervise(api: AsyncClient, worker: str, cache: ConfigCache) -> None:
                 logger.exception("failed to reload the worker config")
             if cache.config is not known:
                 gate.resting.clear()
+                gate.downs.clear()
+                gate.rests.clear()
 
             for key in [key for key, task in slots.items() if task.done()]:
                 if (exc := slots.pop(key).exception()) is not None:

@@ -3,12 +3,14 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from openai import APIStatusError, AsyncOpenAI, BadRequestError, Timeout
+from openai import APIConnectionError, APIStatusError, AsyncOpenAI, BadRequestError, Timeout
 
 from backend.models import REASONING_TOKENS
-from backend.summarizers.base import OUTPUT_TOKENS, OutOfCreditError, Summarizer
+from backend.summarizers.base import OUTPUT_TOKENS, OutOfCreditError, ProviderDownError, Summarizer
 
 if TYPE_CHECKING:
+    from openai.types.responses import Response
+
     from backend.schemas import LLMProviderResolved
 
 CREDIT_CODES = (
@@ -31,6 +33,29 @@ class OpenAISummarizer(Summarizer):
     def overflowed(self, exc: Exception) -> bool:
         return isinstance(exc, BadRequestError) and exc.code == "context_length_exceeded"
 
+    async def ask(self, system: str, items: list[Any], schema: dict[str, Any] | None, max_tokens: int, extra: dict[str, Any]) -> Response:
+        if self.effort:
+            extra["reasoning"] = {"effort": self.effort}
+        if schema is not None:
+            extra["text"] = {"format": {"type": "json_schema", "name": "result", "schema": schema, "strict": True}}
+        try:
+            return await self.client.responses.create(
+                model=self.model,
+                instructions=system,
+                input=items,
+                max_output_tokens=min(max_tokens + self.reasoning_tokens, OUTPUT_TOKENS),
+                store=False,
+                **extra,
+            )
+        except APIConnectionError as exc:
+            raise ProviderDownError(str(exc)) from exc
+        except APIStatusError as exc:
+            if exc.status_code == HTTPStatus.PAYMENT_REQUIRED or exc.code in CREDIT_CODES or exc.type in CREDIT_CODES:
+                raise OutOfCreditError(exc.message) from exc
+            if exc.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
+                raise ProviderDownError(exc.message) from exc
+            raise
+
     async def turn(
         self, messages: list[dict[str, Any]], specs: list[dict[str, Any]], schema: dict[str, Any] | None, settings: dict[str, Any], *, last: bool
     ) -> dict[str, Any]:
@@ -47,23 +72,7 @@ class OpenAISummarizer(Summarizer):
         if specs:
             extra["tools"] = [{"type": "function", "strict": False, **spec["function"]} for spec in specs]
             extra["tool_choice"] = "none" if last else "auto"
-        if self.effort:
-            extra["reasoning"] = {"effort": self.effort}
-        if schema is not None:
-            extra["text"] = {"format": {"type": "json_schema", "name": "result", "schema": schema, "strict": True}}
-        try:
-            response = await self.client.responses.create(
-                model=self.model,
-                instructions=messages[0]["content"],
-                input=items,
-                max_output_tokens=min(settings["max_tokens"] + self.reasoning_tokens, OUTPUT_TOKENS),
-                store=False,
-                **extra,
-            )
-        except APIStatusError as exc:
-            if exc.status_code == HTTPStatus.PAYMENT_REQUIRED or exc.code in CREDIT_CODES or exc.type in CREDIT_CODES:
-                raise OutOfCreditError(exc.message) from exc
-            raise
+        response = await self.ask(messages[0]["content"], items, schema, settings["max_tokens"], extra)
 
         finals = [item for item in response.output if item.type == "message" and item.phase != "commentary"]
         refusals = [part.refusal for item in finals for part in item.content if part.type == "refusal"]

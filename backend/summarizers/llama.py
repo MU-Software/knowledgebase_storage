@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from httpx import AsyncClient, HTTPStatusError, ReadTimeout, Timeout, TransportError, codes
 
-from backend.summarizers.base import ANSWER_TOKENS, Summarizer, braced
+from backend.summarizers.base import ANSWER_TOKENS, ProviderDownError, Summarizer, braced
 
 if TYPE_CHECKING:
     from backend.schemas import LLMProviderResolved
@@ -37,7 +37,8 @@ class LlamaCppSummarizer(Summarizer):
                 response = await self.client.post("/chat/completions", json=payload)
             except TransportError as exc:
                 if wait is None or isinstance(exc, ReadTimeout):
-                    raise
+                    message = f"no answer from {self.client.base_url}: {exc!r}"
+                    raise ProviderDownError(message) from exc
                 logger.warning("the server dropped the request (%s); trying again in %.0fs", exc, wait)
             else:
                 if response.status_code < codes.INTERNAL_SERVER_ERROR or wait is None:
@@ -46,7 +47,10 @@ class LlamaCppSummarizer(Summarizer):
             await asyncio.sleep(wait)
         if response.is_error:
             message = f"{response.status_code} from {response.request.url}: {response.text[:ERROR_BODY_CHARS]}"
-            raise HTTPStatusError(message, request=response.request, response=response)
+            error = HTTPStatusError(message, request=response.request, response=response)
+            if response.status_code >= codes.INTERNAL_SERVER_ERROR:
+                raise ProviderDownError(message) from error
+            raise error
         return response.json()
 
     def overflowed(self, exc: Exception) -> bool:

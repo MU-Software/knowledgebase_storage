@@ -42,6 +42,10 @@ class OutOfCreditError(RuntimeError):
     pass
 
 
+class ProviderDownError(RuntimeError):
+    pass
+
+
 def braced(answer: str) -> str | None:
     start, end = answer.find("{"), answer.rfind("}")
     return None if -1 in (start, end) else answer[start : end + 1]
