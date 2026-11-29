@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import chain
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Annotated
 
@@ -49,7 +50,7 @@ class ContextService(ServiceImpl[JobRepository]):
             "",
             f"What other devices and sessions recorded for this project. The notes live under `projects/{slug}/` in basic-memory.",
         ]
-        return "\n".join([*header, *(line for section in sections for line in section)]) + "\n"
+        return "\n".join([*header, *chain.from_iterable(sections)]) + "\n"
 
     def digest(self, project: str, limit: int) -> list[str]:
         lines: list[str] = []

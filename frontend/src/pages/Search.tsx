@@ -1,9 +1,9 @@
 import { Box, Button, TextField, Typography } from '@mui/material'
 import type { FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router'
 
-import NoteList from '../components/NoteList'
-import QueryBoundary from '../components/QueryBoundary'
+import { NoteList } from '../components/NoteList'
+import { QueryBoundary } from '../components/QueryBoundary'
 import { useSearch } from '../hooks'
 
 const Results = ({ query }: { query: string }) => {
@@ -16,7 +16,7 @@ const Results = ({ query }: { query: string }) => {
   return <NoteList notes={data} secondary={(note) => `${note.project} · ${note.path}`} />
 }
 
-const Search = () => {
+export const Search = () => {
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
 
@@ -42,5 +42,3 @@ const Search = () => {
     </>
   )
 }
-
-export default Search

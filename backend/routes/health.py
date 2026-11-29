@@ -18,7 +18,7 @@ async def readyz(session: dbDI, notes_dir: notesDirDI, response: Response) -> di
     checks: dict[str, str] = {}
 
     try:
-        await session.exec(text("SELECT 1"))  # type: ignore[call-overload]
+        await session.scalar(text("SELECT 1"))
     except Exception as exc:  # noqa: BLE001
         checks["database"] = f"unavailable: {exc}"
     else:

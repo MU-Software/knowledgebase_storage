@@ -104,7 +104,7 @@ const KeyTable = () => {
   )
 }
 
-const APIKeys = () => (
+export const APIKeys = () => (
   <Box>
     <CreateForm />
     <Typography variant="h6" gutterBottom>
@@ -116,5 +116,3 @@ const APIKeys = () => (
     <KeyTable />
   </Box>
 )
-
-export default APIKeys

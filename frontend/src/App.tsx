@@ -1,19 +1,19 @@
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes } from 'react-router'
 
-import Layout from './Layout'
-import RequireAuth from './components/RequireAuth'
-import APIKeys from './pages/APIKeys'
-import Jobs from './pages/Jobs'
-import Links from './pages/Links'
-import Login from './pages/Login'
-import NoteDetail from './pages/NoteDetail'
-import Notes from './pages/Notes'
-import Prompts from './pages/Prompts'
-import Projects from './pages/Projects'
-import Search from './pages/Search'
-import Settings from './pages/Settings'
+import { Layout } from './Layout'
+import { RequireAuth } from './components/RequireAuth'
+import { APIKeys } from './pages/APIKeys'
+import { Jobs } from './pages/Jobs'
+import { Links } from './pages/Links'
+import { Login } from './pages/Login'
+import { NoteDetail } from './pages/NoteDetail'
+import { Notes } from './pages/Notes'
+import { Prompts } from './pages/Prompts'
+import { Projects } from './pages/Projects'
+import { Search } from './pages/Search'
+import { Settings } from './pages/Settings'
 
-const App = () => (
+export const App = () => (
   <Routes>
     <Route path="/login" element={<Login />} />
     <Route element={<RequireAuth />}>
@@ -31,5 +31,3 @@ const App = () => (
     </Route>
   </Routes>
 )
-
-export default App

@@ -18,7 +18,7 @@ def derive_key_with_csrf(base_key: str, csrf_token: str) -> str:
     return hmac_new(key=base_key.encode("utf-8"), msg=csrf_token.encode("utf-8"), digestmod=sha256).hexdigest()
 
 
-class UserJWTToken(BaseModel):
+class UserJWTToken(BaseModel, frozen=True):
     iss: str = JWT_ISSUER
     sub: str
     iat: datetime

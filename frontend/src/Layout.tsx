@@ -1,10 +1,10 @@
 import { AppBar, Box, Button, Container, Toolbar, Typography } from '@mui/material'
-import { Link, Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router'
 
-import QueryBoundary from './components/QueryBoundary'
+import { QueryBoundary } from './components/QueryBoundary'
 import { useLogout, useMe } from './hooks'
 
-const Layout = () => {
+export const Layout = () => {
   const { pathname } = useLocation()
   const { data: me } = useMe()
   const logout = useLogout()
@@ -53,5 +53,3 @@ const Layout = () => {
     </Box>
   )
 }
-
-export default Layout

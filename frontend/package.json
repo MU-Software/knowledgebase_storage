@@ -2,41 +2,41 @@
   "name": "knowledgebase-storage-frontend",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.3.4",
+  "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "check": "tsc && oxlint && prettier --check ."
+  },
+  "prettier": {
+    "bracketSameLine": true,
+    "printWidth": 150,
+    "semi": false,
+    "singleQuote": true,
+    "trailingComma": "es5"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@fontsource/roboto": "^5.3.0",
-    "@mui/material": "^9.4.0",
+    "@mui/material": "^9.6.0",
     "@suspensive/react": "^3.21.4",
-    "@tanstack/react-query": "^5.104.1",
-    "markdown-it": "^15.0.2",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
-    "react-router-dom": "^7.18.4"
+    "@tanstack/react-query": "^5.108.4",
+    "markdown-it": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.3"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react-swc": "^4.3.3",
-    "eslint": "^10.12.0",
-    "eslint-plugin-react": "^7.37.5",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.7",
-    "globals": "^17.13.0",
-    "prettier": "^3.9.9",
-    "typescript": "~6.0.3",
-    "typescript-eslint": "^8.71.1",
-    "vite": "^8.3.4",
-    "vite-plugin-singlefile": "^2.3.3"
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.95.0",
+    "prettier": "^3.10.1",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4"
   }
 }

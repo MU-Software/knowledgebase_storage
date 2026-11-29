@@ -2,7 +2,7 @@ name: knowledgebase-storage-dev
 
 services:
   postgres:
-    image: postgres:18.1
+    image: postgres:18.7
     environment:
       TZ: Asia/Seoul
       PGTZ: Asia/Seoul

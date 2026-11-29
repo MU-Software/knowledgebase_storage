@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, cast
 from uuid import uuid4
 
 from fastapi import Depends
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from datetime import timedelta
     from typing import Any
 
+    from sqlalchemy.orm import QueryableAttribute
     from sqlalchemy.sql.elements import ColumnElement
 
 
@@ -59,7 +60,14 @@ class JobRepository(DBRepositoryImpl[Job]):
         return [desc(col(Job.created_at))]
 
     async def page(self, query_filter: QueryType, offset: int, limit: int) -> tuple[Sequence[Job], int]:
-        rows = select(Job).options(defer(Job.checkpoint)).where(query_filter).order_by(*self.order_by).offset(offset).limit(limit)  # type: ignore[arg-type]
+        rows = (
+            select(Job)
+            .options(defer(cast("QueryableAttribute[Any]", Job.checkpoint)))
+            .where(query_filter)
+            .order_by(*self.order_by)
+            .offset(offset)
+            .limit(limit)
+        )
         total = select(func.count()).select_from(Job).where(query_filter)
         return (await self.session.exec(rows)).all(), (await self.session.exec(total)).one()
 
@@ -76,7 +84,7 @@ class JobRepository(DBRepositoryImpl[Job]):
     async def list_unsummarized(self, project: str, exclude_session_id: str | None, limit: int) -> Sequence[Job]:
         query = (
             select(Job)
-            .options(defer(Job.transcript))  # type: ignore[arg-type]
+            .options(defer(cast("QueryableAttribute[Any]", Job.transcript)))
             .where(
                 col(Job.kind) == JobKind.SESSION,
                 col(Job.project) == project,

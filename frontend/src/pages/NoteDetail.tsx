@@ -1,13 +1,13 @@
 import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
 import MarkdownIt from 'markdown-it'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router'
 
 import { useMoveNote, useNote, useProjects } from '../hooks'
 
 const md = new MarkdownIt({ html: false, linkify: true })
 
-const NoteDetail = () => {
+export const NoteDetail = () => {
   const path = useParams()['*'] ?? ''
   const { data } = useNote(path)
   const { data: projects } = useProjects()
@@ -69,5 +69,3 @@ const NoteDetail = () => {
     </>
   )
 }
-
-export default NoteDetail

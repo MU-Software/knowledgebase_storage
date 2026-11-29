@@ -1,5 +1,5 @@
 import { Checkbox, List, ListItem, ListItemButton, ListItemText } from '@mui/material'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 
 import type { NoteSummary } from '../api'
 
@@ -10,7 +10,7 @@ type Props = {
   onChoose?: (path: string) => void
 }
 
-const NoteList = ({ notes, secondary = (note) => note.path, chosen, onChoose }: Props) => (
+export const NoteList = ({ notes, secondary = (note) => note.path, chosen, onChoose }: Props) => (
   <List>
     {notes.map((note) => (
       <ListItem key={note.path} disablePadding>
@@ -24,5 +24,3 @@ const NoteList = ({ notes, secondary = (note) => note.path, chosen, onChoose }: 
     ))}
   </List>
 )
-
-export default NoteList

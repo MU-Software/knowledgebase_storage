@@ -2,11 +2,11 @@ import { Alert, Button } from '@mui/material'
 import { ErrorBoundary, Suspense } from '@suspensive/react'
 import type { PropsWithChildren } from 'react'
 
-import Loading from './Loading'
+import { Loading } from './Loading'
 
 type Props = PropsWithChildren<{ resetKeys?: unknown[] }>
 
-const QueryBoundary = ({ resetKeys, children }: Props) => (
+export const QueryBoundary = ({ resetKeys, children }: Props) => (
   <ErrorBoundary
     resetKeys={resetKeys}
     fallback={({ error, reset }) => (
@@ -17,5 +17,3 @@ const QueryBoundary = ({ resetKeys, children }: Props) => (
     <Suspense fallback={<Loading />}>{children}</Suspense>
   </ErrorBoundary>
 )
-
-export default QueryBoundary

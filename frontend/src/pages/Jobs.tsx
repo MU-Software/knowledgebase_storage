@@ -18,7 +18,7 @@ import {
   Typography,
 } from '@mui/material'
 import { useEffect, useState, useTransition } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router'
 
 import type { Job } from '../api'
 import { useClaimedJobs, useJobs, useProviders, useRetryJob } from '../hooks'
@@ -149,7 +149,7 @@ const RetryJob = ({ job, onClose }: { job: Job; onClose: () => void }) => {
   )
 }
 
-const Jobs = () => {
+export const Jobs = () => {
   const [params, setParams] = useSearchParams()
   const [, startTransition] = useTransition()
   const [retrying, setRetrying] = useState<Job | null>(null)
@@ -232,5 +232,3 @@ const Jobs = () => {
     </>
   )
 }
-
-export default Jobs

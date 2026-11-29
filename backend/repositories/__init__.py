@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, Generic, TypedDict, TypeVar, Unpack
+from typing import TYPE_CHECKING, ClassVar, TypedDict, Unpack
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import true, update
@@ -16,8 +16,6 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Mapped
     from sqlalchemy.sql.elements import ColumnElement, UnaryExpression
-
-M = TypeVar("M", bound=SQLModel)
 
 type QueryType = ColumnElement[bool]
 type OrderByType = list[ColumnElement | UnaryExpression | Mapped]
@@ -38,10 +36,15 @@ class RepositoryImpl(BaseModel):
     resource: ClassVar[str] = "resource"
 
 
-class DBRepositoryImpl(RepositoryImpl, Generic[M]):
+class DBRepositoryImpl[M: SQLModel](RepositoryImpl):
     session: dbDI
 
-    model: ClassVar[type[M]]
+    if TYPE_CHECKING:
+
+        @property
+        def model(self) -> type[M]: ...
+    else:
+        model: ClassVar[type[M]]
 
     @property
     def order_by(self) -> OrderByType:

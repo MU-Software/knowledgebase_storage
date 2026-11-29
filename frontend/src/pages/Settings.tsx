@@ -188,7 +188,7 @@ const ProviderForm = ({ provider }: { provider?: LLMProvider }) => {
   )
 }
 
-const Settings = () => {
+export const Settings = () => {
   const { data } = useProviders()
 
   return (
@@ -208,5 +208,3 @@ const Settings = () => {
     </Box>
   )
 }
-
-export default Settings

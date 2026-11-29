@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
 import typer
 from fastapi.exceptions import RequestValidationError
@@ -13,10 +13,8 @@ from backend.settings import get_settings
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-T = TypeVar("T")
 
-
-def run(work: Callable[[UserService], Awaitable[T]]) -> T:
+def run[T](work: Callable[[UserService], Awaitable[T]]) -> T:
     async def main() -> T:
         settings = get_settings()
         try:

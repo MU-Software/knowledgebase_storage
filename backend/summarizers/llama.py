@@ -78,7 +78,7 @@ class LlamaCppSummarizer(Summarizer):
             "choices"
         ][0]
         if choice.get("finish_reason") == "length" and chosen.get("thinking"):
-            return await self.complete(system, user, schema=schema, settings={**chosen, "thinking": False})
+            return await self.complete(system, user, schema=schema, settings=chosen | {"thinking": False})
         content = choice["message"].get("content") or ""
         if schema is None:
             return content

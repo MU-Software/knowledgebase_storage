@@ -44,7 +44,7 @@ class NoteService(ServiceImpl[NoteRepository]):
 
     @staticmethod
     def clean_tags(tags: list[str]) -> list[str]:
-        stripped = (str(tag).strip().lstrip("#").strip() for tag in tags)
+        stripped = (tag.strip().lstrip("#").strip() for tag in tags)
         return list(dict.fromkeys(tag for tag in stripped if tag))
 
     @classmethod
@@ -72,7 +72,7 @@ class NoteService(ServiceImpl[NoteRepository]):
 
     @staticmethod
     def dated(title: str, started: datetime | None, ended: datetime | None, zone: tzinfo) -> str:
-        if started is None and ended is None:
+        if started is None is ended:
             return title
         first = (started or ended or datetime.now(UTC)).astimezone(zone)
         last = (ended or started or first).astimezone(zone)

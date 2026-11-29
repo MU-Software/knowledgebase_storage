@@ -307,7 +307,7 @@ def push_git(fields: dict[str, str], cwd: Path) -> None:
     if toplevel is None:
         return
     repo = Path(toplevel)
-    for stale in [*(STATE_DIR / "bundles").glob("*.bundle"), *STATE_DIR.glob("snapshot-index*")]:
+    for stale in (*(STATE_DIR / "bundles").glob("*.bundle"), *STATE_DIR.glob("snapshot-index*")):
         with contextlib.suppress(OSError):
             if time.time() - stale.stat().st_mtime > STALE_SECONDS:
                 stale.unlink()

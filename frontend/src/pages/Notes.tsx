@@ -1,11 +1,11 @@
 import { Alert, Button, FormControlLabel, Stack, Switch, Typography } from '@mui/material'
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams } from 'react-router'
 
-import NoteList from '../components/NoteList'
+import { NoteList } from '../components/NoteList'
 import { useForgetNotes, useNotes } from '../hooks'
 
-const Notes = () => {
+export const Notes = () => {
   const { project } = useParams()
   const { data } = useNotes(project)
   const forget = useForgetNotes()
@@ -42,5 +42,3 @@ const Notes = () => {
     </>
   )
 }
-
-export default Notes

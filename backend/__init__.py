@@ -18,7 +18,7 @@ from backend.services.background import BackgroundService
 from backend.settings import get_settings
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ BACKGROUND_SWEEP_SECONDS = 300
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     settings = get_settings()
     settings.notes_dir.mkdir(parents=True, exist_ok=True)
 

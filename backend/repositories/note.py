@@ -63,7 +63,7 @@ class NoteRepository(FSRepositoryImpl):
         for path in self.iter_files():
             try:
                 matched = needle in path.read_text(encoding="utf-8").lower()
-            except (OSError, UnicodeDecodeError):
+            except OSError, UnicodeDecodeError:
                 logger.warning("skipping unreadable note: %s", path, exc_info=True)
                 continue
             if matched and (summary := self._safe_summary(path)) is not None:

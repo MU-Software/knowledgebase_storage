@@ -32,7 +32,7 @@ class ErrorStructDict(TypedDict, total=False):
 
 class BackendException(HTTPException):
     error: ErrorStruct
-    detail: list[ErrorStructDict]  # type: ignore[assignment]
+    detail: list[ErrorStructDict]
 
     def __init__(self, error: ErrorStruct) -> None:
         self.error = error

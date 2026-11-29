@@ -14,9 +14,9 @@ type ErrHandlerType = Callable[[Request, Any], Coroutine[Any, Any, Response]]
 
 
 def get_error_handlers() -> dict[int | type[Exception], ErrHandlerType]:
-    return {
-        **err_default.error_handler_patterns,
-        **err_pydantic.error_handler_patterns,
-        **err_pyjwt.error_handler_patterns,
-        **err_argon2.error_handler_patterns,
-    }
+    return (
+        err_default.error_handler_patterns
+        | err_pydantic.error_handler_patterns
+        | err_pyjwt.error_handler_patterns
+        | err_argon2.error_handler_patterns
+    )

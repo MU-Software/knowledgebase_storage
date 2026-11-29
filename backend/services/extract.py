@@ -47,9 +47,7 @@ def flatten(text: object, limit: int = TRACE_CHARS) -> str:
 
 
 def clean_request(text: str) -> str:
-    stripped = NOISE.sub("", text)
-    stripped = COMMAND.sub(lambda found: f"/{found[1].strip().lstrip('/')} {(found[2] or '').strip()}".strip(), stripped)
-    return stripped.strip()
+    return COMMAND.sub(lambda found: f"/{found[1].strip().lstrip('/')} {(found[2] or '').strip()}".strip(), NOISE.sub("", text)).strip()
 
 
 @dataclass

@@ -1,7 +1,7 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router'
 
 import { useMe } from '../hooks'
-import QueryBoundary from './QueryBoundary'
+import { QueryBoundary } from './QueryBoundary'
 
 const Gate = () => {
   const { data } = useMe()
@@ -10,10 +10,8 @@ const Gate = () => {
   return data ? <Outlet /> : <Navigate to="/login" replace state={{ from: `${pathname}${search}` }} />
 }
 
-const RequireAuth = () => (
+export const RequireAuth = () => (
   <QueryBoundary>
     <Gate />
   </QueryBoundary>
 )
-
-export default RequireAuth

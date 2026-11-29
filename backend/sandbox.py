@@ -79,7 +79,7 @@ async def run(path: str, name: str, script: str) -> str:
             "-c",
             PREAMBLE + script.replace("{file}", shown.as_posix()),
             cwd=workdir,
-            env={**ENVIRONMENT, "HOME": workdir.as_posix(), "TMPDIR": workdir.as_posix()},
+            env=ENVIRONMENT | {"HOME": workdir.as_posix(), "TMPDIR": workdir.as_posix()},
             stdin=DEVNULL,
             stdout=PIPE,
             stderr=STDOUT,

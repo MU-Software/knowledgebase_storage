@@ -19,7 +19,7 @@ const STAGES: PromptStage[] = [
 const BUILT_IN = 'built-in'
 const FORM_WIDTH = 900
 
-const Prompts = () => {
+export const Prompts = () => {
   const { data: prompts } = usePrompts()
   const draft = useDraftPrompt()
   const amend = useAmendPrompt()
@@ -131,5 +131,3 @@ const Prompts = () => {
     </Stack>
   )
 }
-
-export default Prompts

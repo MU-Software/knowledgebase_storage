@@ -15,7 +15,7 @@ const reads = (link: ProjectLink) =>
       ? `${link.source} is part of ${link.target}`
       : `${link.source} and ${link.target} depend on each other`
 
-const Links = () => {
+export const Links = () => {
   const { data: links } = useLinks()
   const { data: projects } = useProjects()
   const { data: entries } = useEntries()
@@ -176,5 +176,3 @@ const Links = () => {
     </Stack>
   )
 }
-
-export default Links

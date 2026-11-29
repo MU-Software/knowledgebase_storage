@@ -1,7 +1,17 @@
-default_language_version: { python: python3.13 }
-default_stages: [pre-commit, pre-push]
+default_language_version: { python: python3.15 }
+default_stages: [pre-commit]
+default_install_hook_types: [pre-commit, pre-push]
 
 repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+      - id: gitleaks
+        name: Detect secrets in commit history
+        entry: gitleaks git --redact --log-opts=HEAD
+        stages: [pre-push]
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
@@ -10,49 +20,56 @@ repos:
       - id: check-yaml
         args: [--allow-multiple-documents]
       - id: check-added-large-files
+        stages: [pre-commit]
       - id: detect-private-key
       - id: end-of-file-fixer
+        stages: [pre-commit]
       - id: mixed-line-ending
       - id: trailing-whitespace
+        stages: [pre-commit]
         exclude_types: [markdown]
 
+  - repo: https://github.com/PyCQA/bandit
+    rev: '1.9.4'
+    hooks:
+      - id: bandit
+        args: [--severity-level, high]
+
+  - repo: https://github.com/dosisod/refurb
+    rev: v2.3.1
+    hooks:
+      - id: refurb
+        stages: [pre-push]
+        exclude: ^hooks/
+        additional_dependencies: [pydantic]
+      - id: refurb
+        name: refurb (python 3.8)
+        stages: [pre-push]
+        files: ^hooks/
+        args: [--python-version, '3.8']
+
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.0
+    rev: v0.17.6
     hooks:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
 
-
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: 'v2.4.0'
-    hooks:
-      - id: mypy
-        files: ^(backend|hooks)/
-        additional_dependencies:
-          - alembic
-          - anthropic
-          - argon2-cffi
-          - fastapi
-          - httpx
-          - openai
-          - psycopg
-          - pydantic
-          - pydantic-settings
-          - pyjwt
-          - python-frontmatter
-          - sqlmodel
-          - typer
-          - uvicorn
-
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.0
+    rev: 0.13.10
     hooks:
       - id: uv-lock
 
-  - repo: https://github.com/pre-commit/mirrors-prettier
-    rev: v4.0.0-alpha.8
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: v0.0.113
     hooks:
-      - id: prettier
-        files: ^frontend/.*\.(ts|tsx|json|css|html)$
-        additional_dependencies: [prettier@3.9.9]
+      - id: ty
+
+  - repo: local
+    hooks:
+      - id: fe-lint
+        name: fe-lint
+        entry: make fe-lint
+        language: system
+        files: ^frontend/
+        pass_filenames: false

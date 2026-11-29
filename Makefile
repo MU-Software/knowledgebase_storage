@@ -8,17 +8,19 @@ DOTENV_DIR := $(PROJECT_DIR)dotenv/
 DOTENV_LOCAL := $(DOTENV_DIR).env.local
 -include $(DOTENV_LOCAL)
 
+NVM_USE = export NVM_DIR="$${NVM_DIR:-$$HOME/.nvm}"; [ -s "$$NVM_DIR/nvm.sh" ] && . "$$NVM_DIR/nvm.sh" && nvm use "$$(cat $(PROJECT_DIR)frontend/.nvmrc)"
+
 COMPOSE ?= docker compose
 CONTAINER_ENGINE ?= docker
 
 IMAGE_NAME := knowledgebase-storage
 TAG_NAME := $(if $(TAG_NAME),$(TAG_NAME),local)
 
-.PHONY: init dev-up dev-down api worker migrate revision frontend-dev frontend-build docker-build lint
+.PHONY: init dev-up dev-down api worker migrate revision frontend-dev frontend-build docker-build hook-install hook-upgrade fe-lint lint
 
 init:
 	uv sync
-	cd frontend && pnpm install
+	@$(NVM_USE); cd frontend && pnpm install
 	@test -f $(DOTENV_LOCAL) || cp $(DOTENV_DIR).env.example $(DOTENV_LOCAL)
 
 dev-up:
@@ -41,16 +43,23 @@ revision:
 	uv run alembic revision --autogenerate -m "$(MESSAGE)"
 
 frontend-dev:
-	cd frontend && pnpm run dev
+	@$(NVM_USE); cd frontend && pnpm run dev
 
 frontend-build:
-	cd frontend && pnpm run build
+	@$(NVM_USE); cd frontend && pnpm run build
 	mkdir -p backend/frontend && cp frontend/dist/index.html backend/frontend/index.html
 
 docker-build:
 	$(CONTAINER_ENGINE) build -f dockerfiles/backend.dockerfile -t $(IMAGE_NAME):$(TAG_NAME) .
 
+hook-install:
+	uv run prek install -f
+
+hook-upgrade:
+	uv run prek update
+
+fe-lint:
+	@$(NVM_USE); cd frontend && pnpm check
+
 lint:
-	uv run ruff check backend hooks tools
-	uv run ruff format --check backend hooks tools
-	uv run mypy backend
+	uv run prek run --all-files

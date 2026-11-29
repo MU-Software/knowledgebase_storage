@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10.3.0
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
 
@@ -25,22 +25,20 @@ jobs:
 
       - run: uv run ruff check backend hooks tools
       - run: uv run ruff format --check backend hooks tools
-      - run: uv run mypy backend
+      - run: uv run ty check
 
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: frontend/package.json
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: frontend/.nvmrc
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
         working-directory: frontend
-      - run: pnpm run lint
-        working-directory: frontend
-      - run: pnpm run format:check
+      - run: pnpm check
         working-directory: frontend
 
   build-and-push:

@@ -1,23 +1,22 @@
 # syntax=docker/dockerfile:1
-ARG PYTHON_VERSION=3.13
-ARG NODE_VERSION=22
-ARG DUCKDB_VERSION=1.5.6
+ARG PYTHON_VERSION=3.15
+ARG PNPM_VERSION=12.23.0
+ARG UV_VERSION=0.13.10
+ARG DUCKDB_VERSION=2.0.1
 
 FROM duckdb/duckdb:${DUCKDB_VERSION} AS duckdb
+FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 
-FROM node:${NODE_VERSION}-alpine AS frontend-builder
-ENV PNPM_HOME="/pnpm" \
-    PATH="/pnpm:$PATH"
-RUN corepack enable
-
+FROM ghcr.io/pnpm/pnpm:${PNPM_VERSION} AS frontend-builder
 WORKDIR /frontend
+COPY frontend/.nvmrc ./
+RUN pnpm runtime set node "$(cat .nvmrc)" -g
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm fetch
 COPY frontend/ ./
 RUN pnpm install -r --offline && pnpm run build
 
 FROM python:${PYTHON_VERSION}-slim AS runtime
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 ENV TZ=Asia/Seoul \
     LANG=C.UTF-8 \
@@ -35,12 +34,13 @@ RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/
 
 COPY --from=duckdb /duckdb /usr/local/lib/duckdb/duckdb
 COPY --chmod=755 dockerfiles/duckdb.sh /usr/local/bin/duckdb
-RUN /usr/local/lib/duckdb/duckdb -no-init -c "SET extension_directory='/opt/duckdb/extensions'; INSTALL sqlite; INSTALL excel;" \
+RUN /usr/local/lib/duckdb/duckdb -no-init -c "SET extension_directories=['/opt/duckdb/extensions']; INSTALL sqlite; INSTALL excel;" \
     && chmod -R a+rX /opt/duckdb \
     && mkdir -p /run/kbstore && chown 1000:1000 /run/kbstore
 
 WORKDIR /app
 
+COPY --from=uv /uv /uvx /bin/
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-install-project --no-dev
 

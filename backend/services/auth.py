@@ -54,7 +54,7 @@ class AuthService(ServiceImpl[UserRepository]):
     def password_matches(user: User | None, password: str) -> bool:
         try:
             (user or PLACEHOLDER_USER).compare_password(password)
-        except (VerificationError, InvalidHashError):
+        except VerificationError, InvalidHashError:
             return False
         return user is not None
 

@@ -1,8 +1,8 @@
 import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/material'
 import type { FormEvent } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router'
 
-import QueryBoundary from '../components/QueryBoundary'
+import { QueryBoundary } from '../components/QueryBoundary'
 import { useLogin, useMe } from '../hooks'
 
 const LoginForm = () => {
@@ -35,12 +35,10 @@ const LoginForm = () => {
   )
 }
 
-const Login = () => (
+export const Login = () => (
   <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2 }}>
     <QueryBoundary>
       <LoginForm />
     </QueryBoundary>
   </Box>
 )
-
-export default Login

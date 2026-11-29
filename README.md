@@ -70,7 +70,7 @@ make api                               # http://127.0.0.1:8006
 make frontend-dev                      # vite dev server, /api proxied to 8006
 make worker                            # summarization worker (needs llama.cpp)
 make lint
-pre-commit install
+make hook-install
 ```
 
 The frontend is inlined into a single `index.html` by `vite-plugin-singlefile`

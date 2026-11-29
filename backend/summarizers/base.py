@@ -45,7 +45,7 @@ class OutOfCreditError(RuntimeError):
 
 def braced(answer: str) -> str | None:
     start, end = answer.find("{"), answer.rfind("}")
-    return None if start == -1 or end == -1 else answer[start : end + 1]
+    return None if -1 in (start, end) else answer[start : end + 1]
 
 
 @dataclass
@@ -167,7 +167,7 @@ class Summarizer(ABC):
                 raw = call["function"].get("arguments")
                 try:
                     arguments = raw if isinstance(raw, dict) else json.loads(raw or "{}")
-                except (TypeError, json.JSONDecodeError):
+                except TypeError, json.JSONDecodeError:
                     arguments = None
                 parsed.append(arguments if isinstance(arguments, dict) else None)
                 call["function"]["arguments"] = json.dumps(parsed[-1] or {}, ensure_ascii=False)

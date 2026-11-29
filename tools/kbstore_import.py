@@ -194,9 +194,9 @@ def _git(cwd: Path, *args: str) -> str | None:
 
 @functools.cache
 def project_of(cwd: str | None) -> tuple[str, str]:
-    path = Path(cwd) if cwd else None
-    if path is None:
+    if not cwd:
         return "unfiled", "cwd"
+    path = Path(cwd)
     if path.is_dir():
         if remote := _git(path, "remote", "get-url", "origin"):
             return remote.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git"), "remote"
@@ -340,7 +340,7 @@ def import_sessions(source: Source, client: Client, plan: Plan) -> tuple[int, in
 
 def send_in_chunks(client: Client, fields: dict[str, str], payload: bytes) -> bool:
     for offset in range(0, max(len(payload), 1), CHUNK_BYTES):
-        query = urllib.parse.urlencode({**fields, "offset": offset})
+        query = urllib.parse.urlencode(fields | {"offset": offset})
         if client.send_bytes("PUT", f"/api/raw/transcripts?{query}", payload[offset : offset + CHUNK_BYTES], "application/x-ndjson") is None:
             return False
     return True
@@ -390,7 +390,7 @@ def snapshot(client: Client, device: str, toplevel: Path, *, born: bool) -> bool
     if not listed or not dirty:
         return None
     with tempfile.TemporaryDirectory() as scratch:
-        environment = {**os.environ, "GIT_INDEX_FILE": f"{scratch}/index"}
+        environment = os.environ | {"GIT_INDEX_FILE": f"{scratch}/index"}
         for args in (("read-tree", "HEAD") if born else ("read-tree", "--empty"), ("add", "-A")):
             if not git_run(toplevel, *args, environment=environment)[0]:
                 return False

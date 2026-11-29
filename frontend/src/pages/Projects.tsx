@@ -18,7 +18,7 @@ import {
   Typography,
 } from '@mui/material'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 
 import type { ProjectMergeResult, ProjectNode } from '../api'
 import { useDeleteProject, useMergeProjects, useProjects, useRequestOverview } from '../hooks'
@@ -74,7 +74,7 @@ const MergeInto = ({ project, projects, onClose }: { project: ProjectNode; proje
   )
 }
 
-const Projects = () => {
+export const Projects = () => {
   const { data } = useProjects()
   const [merging, setMerging] = useState<ProjectNode | null>(null)
   const merge = useMergeProjects()
@@ -147,5 +147,3 @@ const Projects = () => {
     </>
   )
 }
-
-export default Projects
