@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+import time
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -13,10 +14,10 @@ from typing import TYPE_CHECKING, Any
 import typer
 from httpx import AsyncClient, Response, codes
 
-from backend.models import JobKind, ProviderKind
+from backend.models import JobKind
 from backend.schemas import SessionItem, SessionNote, WorkerConfig
 from backend.summarizers import build_summarizer
-from backend.summarizers.base import TOOL_FAILED, Toolbox
+from backend.summarizers.base import TOOL_FAILED, OutOfCreditError, Toolbox
 from backend.summarizers.session import MAX_VERIFIED, SessionCheckpoint, SessionPipeline
 
 if TYPE_CHECKING:
@@ -30,6 +31,7 @@ logger = logging.getLogger(__name__)
 API_TIMEOUT_SECONDS = 60.0
 FALLBACK_POLL_SECONDS = 15.0
 HEARTBEAT_SECONDS = 300.0
+CREDIT_REST_SECONDS = 3600
 PROGRESS_TIMEOUT_SECONDS = 10.0
 MAX_ERROR_LENGTH = 2000
 
@@ -101,6 +103,10 @@ class Progress:
 @dataclass
 class Gate:
     inflight: dict[str, int] = field(default_factory=dict)
+    resting: dict[str, float] = field(default_factory=dict)
+
+    def rest_left(self, name: str) -> float:
+        return max(self.resting.get(name, 0.0) - time.monotonic(), 0.0)
 
     @contextmanager
     def seat(self, provider: LLMProviderResolved) -> Generator[bool]:
@@ -115,11 +121,12 @@ class Gate:
                 self.inflight[provider.name] -= 1
 
 
-def partition(providers: list[LLMProviderResolved], job: dict[str, Any]) -> tuple[list[LLMProviderResolved], int | None]:
+def partition(providers: list[LLMProviderResolved], job: dict[str, Any], gate: Gate) -> tuple[list[LLMProviderResolved], int | None, int]:
     age = (datetime.now(UTC) - datetime.fromisoformat(job["last_activity_at"])).total_seconds()
-    ready = [provider for provider in providers if age >= provider.min_job_age_seconds]
+    ready = [provider for provider in providers if age >= provider.min_job_age_seconds and not gate.rest_left(provider.name)]
     waits = [int(provider.min_job_age_seconds - age) for provider in providers if age < provider.min_job_age_seconds]
-    return ready, min(waits) if waits else None
+    rests = [int(rest) for provider in providers if (rest := gate.rest_left(provider.name))]
+    return ready, min(waits) if waits else None, min(rests, default=0)
 
 
 def fallback_order(config: WorkerConfig, first: LLMProviderResolved, job: dict[str, Any]) -> list[LLMProviderResolved]:
@@ -287,7 +294,7 @@ async def produce_session(
         return None
     summarizer = build_summarizer(provider, language)
     network_id = plan.get("network_id")
-    tools = git_toolbox(api, str(network_id)) if network_id and provider.kind == ProviderKind.LLAMA else None
+    tools = git_toolbox(api, str(network_id)) if network_id else None
     verified = plan.get("verify_max_claims")
     pipeline = SessionPipeline(summarizer, prompts, tools, MAX_VERIFIED if verified is None else int(verified))
     if progress.checkpoint is None:
@@ -351,15 +358,10 @@ async def release(api: AsyncClient, job_id: str, token: str, retry_after: int) -
 async def process(api: AsyncClient, job: dict[str, Any], config: WorkerConfig, first: LLMProviderResolved, gate: Gate) -> bool:
     job_id, token = job["id"], job["claim_token"]
     errors: list[str] = []
-    busy = False
+    busy = failed = False
     progress = Progress(api, job, first.name)
 
-    providers, next_eligible_in = partition(fallback_order(config, first, job), job)
-    if not providers:
-        logger.info("no provider is eligible for job %s yet; releasing it", job_id)
-        await release(api, job_id, token, next_eligible_in or 0)
-        return False
-
+    providers, next_eligible_in, rest = partition(fallback_order(config, first, job), job, gate)
     for provider in providers:
         with gate.seat(provider) as seated:
             if not seated:
@@ -375,6 +377,12 @@ async def process(api: AsyncClient, job: dict[str, Any], config: WorkerConfig, f
             except Exception as exc:  # noqa: BLE001
                 logger.warning("provider %s failed on job %s: %s", provider.name, job_id, exc)
                 errors.append(f"{provider.name}: {exc}")
+                if isinstance(exc, OutOfCreditError):
+                    logger.warning("provider %s is out of credit, so it rests for %ds", provider.name, CREDIT_REST_SECONDS)
+                    gate.resting[provider.name] = time.monotonic() + CREDIT_REST_SECONDS
+                    rest = rest or CREDIT_REST_SECONDS
+                else:
+                    failed = True
                 continue
 
         priorities = {known.name: known.priority for known in config.providers}
@@ -396,14 +404,10 @@ async def process(api: AsyncClient, job: dict[str, Any], config: WorkerConfig, f
             logger.info("job %s done via %s", job_id, provider.name)
         return True
 
-    if busy:
-        logger.info("every provider is busy or down for job %s (%s); handing it back", job_id, "; ".join(errors) or "none failed")
-        await release(api, job_id, token, next_eligible_in or 0)
-        return False
-
-    if next_eligible_in is not None:
-        logger.info("every ready provider failed on job %s; waiting %ds for the next one", job_id, next_eligible_in)
-        await release(api, job_id, token, next_eligible_in)
+    if busy or next_eligible_in is not None or not failed:
+        wait = next_eligible_in if next_eligible_in is not None else 0 if busy else rest
+        logger.info("no provider could finish job %s now (%s); handing it back for %ds", job_id, "; ".join(errors) or "none failed", wait)
+        await release(api, job_id, token, wait)
         return False
 
     with suppress(Exception):
@@ -422,6 +426,9 @@ async def slot(api: AsyncClient, worker: str, key: SlotKey, cache: ConfigCache, 
         config, provider = cache.config, cache.provider(provider_name)
         if config is None or provider is None or seat >= provider.max_concurrency:
             return
+        if rest := gate.rest_left(provider.name):
+            await asyncio.sleep(min(rest, config.poll_interval_seconds))
+            continue
 
         job: dict[str, Any] | None = None
         try:
@@ -491,10 +498,13 @@ async def supervise(api: AsyncClient, worker: str, cache: ConfigCache) -> None:
     gate = Gate()
     try:
         while True:
+            known = cache.config
             try:
                 await cache.load(api)
             except Exception:
                 logger.exception("failed to reload the worker config")
+            if cache.config is not known:
+                gate.resting.clear()
 
             for key in [key for key, task in slots.items() if task.done()]:
                 if (exc := slots.pop(key).exception()) is not None:

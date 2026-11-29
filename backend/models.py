@@ -51,6 +51,7 @@ class JobKind(StrEnum):
 class ProviderKind(StrEnum):
     LLAMA = "llama"
     ANTHROPIC = "anthropic"
+    OPENAI = "openai"
 
 
 class ProjectInference(StrEnum):
@@ -437,6 +438,7 @@ class LLMProviderBase(SQLModel):
     kind: ProviderKind = Field(sa_type=enum_type(ProviderKind))
     model: str
     base_url: str | None = None
+    effort: str = ""
     context_tokens: int = Field(default=32768, ge=MIN_CONTEXT_TOKENS)
     priority: int = Field(default=100, ge=0)
     min_job_age_seconds: int = Field(default=0, ge=0)

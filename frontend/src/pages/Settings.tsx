@@ -36,6 +36,7 @@ const PROVIDER_FIELDS: Field<keyof LLMProvider | 'api_key'>[] = [
   { key: 'name', label: 'Name', type: 'text' },
   { key: 'model', label: 'Model', type: 'text' },
   { key: 'base_url', label: 'Base URL', type: 'text' },
+  { key: 'effort', label: 'Effort', type: 'text' },
   { key: 'api_key', label: 'API key', type: 'password' },
   { key: 'priority', label: 'Priority', type: 'number' },
   { key: 'min_job_age_seconds', label: 'Min job age (s)', type: 'number' },
@@ -44,6 +45,8 @@ const PROVIDER_FIELDS: Field<keyof LLMProvider | 'api_key'>[] = [
   { key: 'connect_timeout_seconds', label: 'Connect timeout (s)', type: 'number', step: 'any' },
   { key: 'timeout_seconds', label: 'Request timeout (s)', type: 'number', step: 'any' },
 ]
+
+const KINDS: LLMProvider['kind'][] = ['llama', 'anthropic', 'openai']
 
 const noop = () => undefined
 
@@ -111,6 +114,7 @@ const ProviderForm = ({ provider }: { provider?: LLMProvider }) => {
     const patch: Record<string, unknown> = { ...values, enabled: values.enabled === 'on', background_jobs: values.background_jobs === 'on' }
     for (const { key, type } of PROVIDER_FIELDS) {
       if (type === 'number' && patch[key] !== undefined) patch[key] = Number(patch[key])
+      if (type === 'text') patch[key] ??= ''
     }
     test.reset()
     return save.mutateAsync({ id: provider?.id, patch })
@@ -135,8 +139,11 @@ const ProviderForm = ({ provider }: { provider?: LLMProvider }) => {
       <Stack spacing={1.5}>
         <FieldRow id={`${prefix}-kind`} label="Kind">
           <TextField id={`${prefix}-kind`} name="kind" select defaultValue={provider?.kind ?? 'llama'} size="small" fullWidth>
-            <MenuItem value="llama">llama</MenuItem>
-            <MenuItem value="anthropic">anthropic</MenuItem>
+            {KINDS.map((kind) => (
+              <MenuItem key={kind} value={kind}>
+                {kind}
+              </MenuItem>
+            ))}
           </TextField>
         </FieldRow>
         {PROVIDER_FIELDS.map(({ key, label, type, step }) => (

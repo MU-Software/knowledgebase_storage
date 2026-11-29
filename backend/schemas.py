@@ -521,14 +521,17 @@ class RuntimeSettingPublic(RuntimeSettingBase):
 
 
 class LLMProviderCreate(LLMProviderBase):
+    name: str = Field(min_length=1)
+    model: str = Field(min_length=1)
     api_key: str = ""
 
 
 class LLMProviderUpdate(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, min_length=1)
     kind: ProviderKind | None = None
-    model: str | None = None
+    model: str | None = Field(default=None, min_length=1)
     base_url: str | None = None
+    effort: str | None = None
     api_key: str | None = None
     context_tokens: int | None = Field(default=None, ge=MIN_CONTEXT_TOKENS)
     priority: int | None = Field(default=None, ge=0)

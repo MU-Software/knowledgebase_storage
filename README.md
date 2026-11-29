@@ -10,7 +10,7 @@ summarizes it, and serves it as a wiki.
                                           │  ▲                        │
                                      wiki │  └── claim / result ── kbstore-worker
                                           ▼                        │   ├─► llama.cpp (local)
-                                       markdown ◄──────────────────┘   └─► Claude API (overdue)
+                                       markdown ◄──────────────────┘   └─► Claude / OpenAI API
                                           │
                                           └──watch──► basic-memory ──► MCP gateway
 ```

@@ -96,17 +96,20 @@ Name the ones it actually continues.
 MAX_BACKGROUND_CHARS = 4000
 
 
-def _require_every_field(schema: dict[str, Any]) -> dict[str, Any]:
+def strict(schema: dict[str, Any]) -> dict[str, Any]:
     """Defaulted fields drop out of `required`, and a constrained decoder then skips them."""
     for definition in (schema, *schema.get("$defs", {}).values()):
         if "properties" in definition:
             definition["required"] = list(definition["properties"])
+            definition["additionalProperties"] = False
+            for field in definition["properties"].values():
+                field.pop("default", None)
     return schema
 
 
-RESULT_JSON_SCHEMA = _require_every_field(SummaryResult.model_json_schema())
-OVERVIEW_JSON_SCHEMA = _require_every_field(ProjectOverview.model_json_schema())
-RELATIONS_JSON_SCHEMA = _require_every_field(NoteRelations.model_json_schema())
+RESULT_JSON_SCHEMA = strict(SummaryResult.model_json_schema())
+OVERVIEW_JSON_SCHEMA = strict(ProjectOverview.model_json_schema())
+RELATIONS_JSON_SCHEMA = strict(NoteRelations.model_json_schema())
 
 CHARS_PER_TOKEN = 2.0
 

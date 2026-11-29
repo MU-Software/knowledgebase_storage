@@ -1,47 +1,79 @@
 from __future__ import annotations
 
-import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
-from anthropic import AsyncAnthropic
+from anthropic import APIStatusError, AsyncAnthropic, Timeout
 
-from backend.summarizers.base import Summarizer
-
-MAX_TOKENS = 8192
+from backend.summarizers.base import OUTPUT_TOKENS, REASONING_TOKENS, OutOfCreditError, Summarizer
 
 if TYPE_CHECKING:
-    from backend.schemas import LLMProviderResolved
+    from anthropic.types import Message, MessageParam
 
-TOOL_NAME = "emit_note"
+    from backend.schemas import LLMProviderResolved
 
 
 class AnthropicSummarizer(Summarizer):
-    def __init__(self, provider: LLMProviderResolved, language: str) -> None:
-        self.client = AsyncAnthropic(api_key=provider.api_key, timeout=provider.timeout_seconds)
-        self.model = provider.model
-        self.context_tokens = provider.context_tokens
-        self.language = language
+    reasoning_tokens = REASONING_TOKENS
 
-    async def complete(self, system: str, user: str, *, schema: dict[str, Any] | None = None, settings: dict[str, Any] | None = None) -> str:
-        structured_kwargs: dict[str, Any] = (
-            {}
-            if schema is None
-            else {
-                "tools": [{"name": TOOL_NAME, "description": "Return what you assembled.", "input_schema": schema}],
-                "tool_choice": {"type": "tool", "name": TOOL_NAME},
-            }
-        )
-        response = await self.client.messages.create(
-            model=self.model,
-            max_tokens=min(int((settings or {}).get("max_tokens", MAX_TOKENS)), MAX_TOKENS),
-            system=system,
-            messages=[{"role": "user", "content": user}],
-            **structured_kwargs,
-        )
-        for block in response.content:
-            if schema is not None and block.type == "tool_use":
-                return json.dumps(block.input, ensure_ascii=False)
-            if schema is None and block.type == "text":
-                return block.text
-        message = "no expected block in the Anthropic response"
-        raise RuntimeError(message)
+    def __init__(self, provider: LLMProviderResolved, language: str) -> None:
+        super().__init__(provider, language)
+        self.client = AsyncAnthropic(api_key=provider.api_key, timeout=Timeout(provider.timeout_seconds, connect=provider.connect_timeout_seconds))
+
+    async def ask(self, system: str, messages: list[MessageParam], schema: dict[str, Any] | None, max_tokens: int, extra: dict[str, Any]) -> Message:
+        config: dict[str, Any] = {"effort": self.effort} if self.effort else {}
+        if schema is not None:
+            config["format"] = {"type": "json_schema", "schema": schema}
+        if config:
+            extra["output_config"] = config
+        if system:
+            extra["system"] = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+        try:
+            async with self.client.messages.stream(
+                model=self.model, max_tokens=min(max_tokens + self.reasoning_tokens, OUTPUT_TOKENS), messages=messages, **extra
+            ) as stream:
+                message = await stream.get_final_message()
+        except APIStatusError as exc:
+            error = exc.body.get("error") if isinstance(exc.body, dict) else None
+            details = error.get("details") if isinstance(error, dict) else None
+            code = details.get("error_code") if isinstance(details, dict) else None
+            if exc.type == "billing_error" or code == "enforced_spend_limit_reached" or "credit balance" in exc.message.lower():
+                raise OutOfCreditError(exc.message) from exc
+            raise
+        if message.stop_reason in ("refusal", "max_tokens"):
+            category = message.stop_details.category if message.stop_details else None
+            reason = f"stopped with {message.stop_reason}" + (f" ({category})" if category else "")
+            raise RuntimeError(reason)
+        return message
+
+    async def turn(
+        self, messages: list[dict[str, Any]], specs: list[dict[str, Any]], schema: dict[str, Any] | None, settings: dict[str, Any], *, last: bool
+    ) -> dict[str, Any]:
+        conversation: list[dict[str, Any]] = []
+        for message in messages[1:]:
+            if message["role"] == "assistant":
+                conversation.append({"role": "assistant", "content": message["native"]})
+                continue
+            if message["role"] == "tool":
+                block = {"type": "tool_result", "tool_use_id": message["tool_call_id"]}
+                if message["content"]:
+                    block["content"] = message["content"]
+            else:
+                block = {"type": "text", "text": message["content"]}
+            if conversation and conversation[-1]["role"] == "user":
+                conversation[-1]["content"].append(block)
+            else:
+                conversation.append({"role": "user", "content": [block]})
+
+        extra: dict[str, Any] = {}
+        if specs:
+            extra["tools"] = [
+                {"name": spec["function"]["name"], "description": spec["function"]["description"], "input_schema": spec["function"]["parameters"]}
+                for spec in specs
+            ]
+            extra["tool_choice"] = {"type": "none" if last else "auto"}
+        if specs and not last:
+            extra["cache_control"] = {"type": "ephemeral"}
+        reply = await self.ask(messages[0]["content"], cast("list[MessageParam]", conversation), schema, settings["max_tokens"], extra)
+        calls = [{"id": block.id, "function": {"name": block.name, "arguments": block.input}} for block in reply.content if block.type == "tool_use"]
+        text = "".join(block.text for block in reply.content if block.type == "text")
+        return {"role": "assistant", "content": text, "tool_calls": calls, "native": reply.content, "tokens": reply.usage.output_tokens}

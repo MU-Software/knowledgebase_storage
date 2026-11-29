@@ -35,6 +35,7 @@ repos:
           - argon2-cffi
           - fastapi
           - httpx
+          - openai
           - psycopg
           - pydantic
           - pydantic-settings

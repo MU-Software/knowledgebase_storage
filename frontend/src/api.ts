@@ -312,9 +312,10 @@ export type ProviderTestResult = {
 export type LLMProvider = {
   id: string
   name: string
-  kind: 'llama' | 'anthropic'
+  kind: 'llama' | 'anthropic' | 'openai'
   model: string
   base_url: string | null
+  effort: string
   context_tokens: number
   priority: number
   min_job_age_seconds: number
