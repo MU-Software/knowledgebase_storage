@@ -21,6 +21,9 @@ class AnthropicSummarizer(Summarizer):
         super().__init__(provider, language)
         self.client = AsyncAnthropic(api_key=provider.api_key, timeout=Timeout(provider.timeout_seconds, connect=provider.connect_timeout_seconds))
 
+    async def close(self) -> None:
+        await self.client.close()
+
     async def ask(self, system: str, messages: list[MessageParam], schema: dict[str, Any] | None, max_tokens: int, extra: dict[str, Any]) -> Message:
         config: dict[str, Any] = {"effort": self.effort} if self.effort else {}
         if schema is not None:
@@ -30,7 +33,7 @@ class AnthropicSummarizer(Summarizer):
         if system:
             extra["system"] = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
         try:
-            async with self.client.messages.stream(
+            async with self.client.with_options(max_retries=self.retries).messages.stream(
                 model=self.model, max_tokens=min(max_tokens + self.reasoning_tokens, OUTPUT_TOKENS), messages=messages, **extra
             ) as stream:
                 message = await stream.get_final_message()

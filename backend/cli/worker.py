@@ -13,9 +13,10 @@ from typing import TYPE_CHECKING, Any
 
 import typer
 from httpx import AsyncClient, Response, codes
+from pydantic import ValidationError
 
 from backend.models import JobKind
-from backend.schemas import SessionItem, SessionNote, WorkerConfig
+from backend.schemas import LLMProviderResolved, SessionItem, SessionNote, WorkerConfig
 from backend.summarizers import build_summarizer
 from backend.summarizers.base import TOOL_FAILED, OutOfCreditError, ProviderDownError, Toolbox
 from backend.summarizers.session import MAX_VERIFIED, SessionCheckpoint, SessionPipeline
@@ -23,7 +24,6 @@ from backend.summarizers.session import MAX_VERIFIED, SessionCheckpoint, Session
 if TYPE_CHECKING:
     from collections.abc import Coroutine, Generator
 
-    from backend.schemas import LLMProviderResolved
     from backend.summarizers.session import Report
 
 logger = logging.getLogger(__name__)
@@ -52,7 +52,16 @@ class ConfigCache:
             return self.config
 
         response.raise_for_status()
-        self.config = WorkerConfig.model_validate(response.json())
+        body = response.json()
+        runnable: list[LLMProviderResolved] = []
+        for raw in body.get("providers") or []:
+            try:
+                runnable.append(LLMProviderResolved.model_validate(raw))
+            except ValidationError as exc:
+                logger.warning(
+                    "skipping provider %s (%s), which this worker cannot run: %s", raw.get("name"), raw.get("kind"), exc.errors()[0]["msg"]
+                )
+        self.config = WorkerConfig.model_validate({**body, "providers": runnable})
         self.etag = response.headers.get("ETag")
         logger.info("reloaded worker config: %d provider(s)", len(self.config.providers))
         return self.config
@@ -317,21 +326,20 @@ async def produce_session(
     prompts = job.get("prompts") or {}
     if not segments or "session_chunk" not in prompts:
         return None
-    summarizer = build_summarizer(provider, language)
     network_id = plan.get("network_id")
     tools = git_toolbox(api, str(network_id)) if network_id else None
     verified = plan.get("verify_max_claims")
-    pipeline = SessionPipeline(summarizer, prompts, tools, MAX_VERIFIED if verified is None else int(verified))
     if progress.checkpoint is None:
         progress.checkpoint = SessionCheckpoint.resumed(job.get("checkpoint"), segments, prompts)
     checkpoint = progress.checkpoint
-    try:
-        note = await pipeline.run(segments, background_of(job, plan), checkpoint.found, progress.reporter(provider.name))
-    except Exception:
-        checkpoint.credit(provider.name)
-        raise
-    candidates = plan.get("candidates") or []
-    filed = await pipeline.filed(segments, plan.get("split") or [], candidates, plan.get("names") or [], job["project"])
+    async with build_summarizer(provider, language) as summarizer:
+        pipeline = SessionPipeline(summarizer, prompts, tools, MAX_VERIFIED if verified is None else int(verified))
+        try:
+            note = await pipeline.run(segments, background_of(job, plan), checkpoint.found, progress.reporter(provider.name))
+        except Exception:
+            checkpoint.credit(provider.name)
+            raise
+        filed = await pipeline.filed(segments, plan.get("split") or [], plan.get("candidates") or [], plan.get("names") or [], job["project"])
     return "note", {"notes": [note.model_dump(mode="json") for note in shared(note, filed, job["project"])]}
 
 
@@ -348,30 +356,28 @@ def shared(note: SessionNote, filed: dict[int, str], container: str) -> list[Ses
 
 
 async def produce(job: dict[str, Any], provider: LLMProviderResolved, language: str) -> tuple[str, dict[str, Any]]:
-    summarizer = build_summarizer(provider, language)
     kind, project = job.get("kind"), job["project"]
     records, targets = job.get("transcript") or [], job.get("targets") or []
+    stage = (job.get("prompts") or {}).get(str(kind)) or {}
 
-    if kind == JobKind.MEMORY_MERGE:
-        name = PurePosixPath(job.get("note_path") or "memory.md").name
-        return "memory", {"content": await summarizer.merge_memories(records, project=project, name=name)}
-    if kind == JobKind.PROJECT_OVERVIEW:
-        page = await summarizer.summarize_project(records, project=project)
-        return "overview", page.model_dump(mode="json")
-    if kind == JobKind.PROJECT_LINK:
-        stage = (job.get("prompts") or {}).get("project_link") or {}
-        verdict = await summarizer.judge_pair(records, str(stage.get("system", "")), stage)
-        return "link", verdict.model_dump(mode="json")
-    if kind == JobKind.NOTE_RELATIONS:
-        return "relations", (await summarizer.find_relations(records, candidates=targets)).model_dump(mode="json")
+    async with build_summarizer(provider, language) as summarizer:
+        if kind == JobKind.MEMORY_MERGE:
+            name = PurePosixPath(job.get("note_path") or "memory.md").name
+            return "memory", {"content": await summarizer.merge_memories(records, project=project, name=name, stage=stage)}
+        if kind == JobKind.PROJECT_OVERVIEW:
+            return "overview", (await summarizer.summarize_project(records, project=project, stage=stage)).model_dump(mode="json")
+        if kind == JobKind.PROJECT_LINK:
+            return "link", (await summarizer.judge_pair(records, stage)).model_dump(mode="json")
+        if kind == JobKind.NOTE_RELATIONS:
+            return "relations", (await summarizer.find_relations(records, candidates=targets, stage=stage)).model_dump(mode="json")
 
-    result = await summarizer.summarize(
-        records,
-        agent=job["agent"],
-        project=project,
-        device=job["device"],
-        background=job.get("context", ""),
-    )
+        result = await summarizer.summarize(
+            records,
+            agent=job["agent"],
+            project=project,
+            device=job["device"],
+            background=job.get("context", ""),
+        )
     return "result", result.model_dump(mode="json")
 
 

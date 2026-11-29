@@ -33,10 +33,10 @@ async def probe(provider: LLMProviderResolved, language: str) -> ProviderTestRes
     """Summarize a throwaway transcript, so a pass means the provider answers the way the worker needs it to."""
     capped = provider.model_copy(update={"timeout_seconds": min(provider.timeout_seconds, PROBE_TIMEOUT_SECONDS)})
     started = perf_counter()
-    summarizer = build_summarizer(capped, language)
-    summarizer.retry_seconds = ()
     try:
-        result = await summarizer.summarize(PROBE_TRANSCRIPT, agent="probe", project="_probe", device="settings")
+        async with build_summarizer(capped, language) as summarizer:
+            summarizer.retries = 0
+            result = await summarizer.summarize(PROBE_TRANSCRIPT, agent="probe", project="_probe", device="settings")
     except Exception as exc:  # noqa: BLE001
         logger.info("provider %s failed its probe: %s", provider.name, exc)
         return ProviderTestResult(ok=False, latency_ms=elapsed_ms(started), detail=describe(exc))

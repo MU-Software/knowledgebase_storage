@@ -157,7 +157,6 @@ class JobRepository(DBRepositoryImpl[Job]):
         job.note_path = note_path
         job.status = JobStatus.PENDING
         job.attempts = 0
-        job.last_error = None
         job.next_attempt_at = None
         job.last_activity_at = now
         return await self.save(job)

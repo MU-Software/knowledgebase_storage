@@ -32,6 +32,11 @@ MemoryFileName = Annotated[str, Field(pattern=r"^[^/\\]+\.md$")]
 DIGEST_PATTERN = r"^[0-9a-f]{64}$"
 Digest = Annotated[str, Field(pattern=DIGEST_PATTERN)]
 ProjectName = Annotated[str, Field(min_length=1, max_length=200)]
+EFFORTS = {
+    ProviderKind.LLAMA: frozenset({""}),
+    ProviderKind.ANTHROPIC: frozenset({"", "low", "medium", "high", "xhigh", "max"}),
+    ProviderKind.OPENAI: frozenset({"", "none", "minimal", "low", "medium", "high", "xhigh", "max"}),
+}
 
 
 class Observation(BaseModel):
@@ -527,10 +532,13 @@ class LLMProviderCreate(LLMProviderBase):
     api_key: str = ""
 
     @model_validator(mode="after")
-    def leave_room_for_reasoning(self) -> Self:
+    def fits_kind(self) -> Self:
         floor = MIN_CONTEXT_TOKENS + (0 if self.kind == ProviderKind.LLAMA else REASONING_TOKENS)
         if self.context_tokens < floor:
             msg = f"context_tokens must be at least {floor} for the {self.kind} kind"
+            raise ValueError(msg)
+        if self.effort not in EFFORTS[self.kind]:
+            msg = f"effort must be one of {sorted(EFFORTS[self.kind])} for the {self.kind} kind"
             raise ValueError(msg)
         return self
 

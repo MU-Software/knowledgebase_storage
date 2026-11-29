@@ -34,34 +34,12 @@ Notes from the projects this one sits under, as background. Lean on them to make
 decisions the session takes for granted, and do not summarize them: the note is about the session below.
 """
 
-MEMORY_MERGE_SYSTEM_TEMPLATE = """\
-You are a librarian who keeps one agent memory file for a project.
-
-Rules:
-- Keep every fact that still holds. Losing one is worse than keeping a duplicate.
-- Fold entries that say the same thing into one, and keep the wording of the clearer entry.
-- Keep the shape the documents share: the same headings, the same kind of lines.
-- Each part opens with a line naming the project that copy came from. That line is not part of the file:
-  never repeat it, and never group the result by it. One file comes out, not one section per project.
-- Keep links such as [[other-memory]] and file paths verbatim.
-- Write in {language}, and answer with the merged document only, with no preamble or code fence.
-"""
 
 MEMORY_MERGE_INSTRUCTION = """\
 Below is the same memory file as two projects kept it, separated by ---.
 Merge them into the one file the merged project will keep.
 """
 
-OVERVIEW_SYSTEM_TEMPLATE = """\
-You are a librarian who keeps one standing page per project.
-
-Rules:
-- Write what the project is and where it stands now, not a history of its sessions.
-- Keep the decisions that still hold, the problems still open and the work still queued. Drop what has been superseded.
-- When projects sit under this one, say what each of them is for and how they differ.
-- Write in {language}. Leave code identifiers, commands and paths verbatim.
-- relations.target is the title of another note. Point at the pages of the projects above and below this one.
-"""
 
 OVERVIEW_MAP_INSTRUCTION = """\
 Below is part of one project's record. Keep only what still describes the project: what it is, what holds, what is open.
@@ -77,16 +55,6 @@ Below is a project's session notes, newest first, and how it is linked to other 
 Write this project's standing page.
 """
 
-RELATION_SYSTEM_TEMPLATE = """\
-You are a librarian who links a note to the notes that continue its thread.
-
-Rules:
-- Link only notes that carry the same thread of work: the same bug, the same feature, the same decision.
-- Copy target from the candidate list exactly. Never invent a title and never link a note to itself.
-- type is a short verb phrase such as relates_to, follows or supersedes.
-- Five links is many and none is a fine answer. Say nothing rather than guess.
-- Write in {language}.
-"""
 
 RELATION_INSTRUCTION = """\
 Below is one note, then the titles of the notes it could be linked to.
@@ -170,18 +138,6 @@ def build_user_prompt(instruction: str, body: str, context: str) -> str:
     return f"{instruction}\n{context}\n\n---\n\n{body}"
 
 
-def memory_merge_system_prompt(language: str) -> str:
-    return MEMORY_MERGE_SYSTEM_TEMPLATE.format(language=language)
-
-
-def overview_system_prompt(language: str) -> str:
-    return OVERVIEW_SYSTEM_TEMPLATE.format(language=language)
-
-
-def relation_system_prompt(language: str) -> str:
-    return RELATION_SYSTEM_TEMPLATE.format(language=language)
-
-
 def overview_context(project: str) -> str:
     return f"project: {project}"
 
@@ -206,9 +162,9 @@ def session_recipe(language: str, *, agent: str, project: str, device: str, back
     )
 
 
-def overview_recipe(language: str, *, project: str) -> Recipe:
+def overview_recipe(system: str, *, project: str) -> Recipe:
     return Recipe(
-        system=overview_system_prompt(language),
+        system=system,
         context=overview_context(project),
         single=OVERVIEW_SINGLE_INSTRUCTION,
         mapped=OVERVIEW_MAP_INSTRUCTION,

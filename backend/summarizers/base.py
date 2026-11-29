@@ -4,7 +4,7 @@ import json
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, Self, TypeVar
 
 from pydantic import BaseModel
 
@@ -109,7 +109,7 @@ class Lookups:
 
 
 class Summarizer(ABC):
-    retry_seconds: tuple[float, ...] = ()
+    retries = 2
     reasoning_tokens = 0
 
     def __init__(self, provider: LLMProviderResolved, language: str) -> None:
@@ -117,6 +117,15 @@ class Summarizer(ABC):
         self.effort = provider.effort
         self.context_tokens = provider.context_tokens
         self.language = language
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.close()
+
+    @abstractmethod
+    async def close(self) -> None: ...
 
     async def complete(self, system: str, user: str, *, schema: dict[str, Any] | None = None, settings: dict[str, Any] | None = None) -> str:
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -208,7 +217,7 @@ class Summarizer(ABC):
             raise ValueError(msg)
         return budget
 
-    async def fold(self, messages: list[dict[str, Any]], recipe: prompt.Recipe) -> SummaryResult:
+    async def fold(self, messages: list[dict[str, Any]], recipe: prompt.Recipe, settings: dict[str, Any] | None = None) -> SummaryResult:
         budget = self.budget
         chunks = prompt.chunk_transcript(messages, budget)
         instruction = recipe.single
@@ -217,7 +226,10 @@ class Summarizer(ABC):
         for _ in range(MAX_REDUCE_ROUNDS):
             if len(chunks) <= 1:
                 break
-            partials = [await self.complete(recipe.system, prompt.build_user_prompt(recipe.mapped, chunk, recipe.context)) for chunk in chunks]
+            partials = [
+                await self.complete(recipe.system, prompt.build_user_prompt(recipe.mapped, chunk, recipe.context), settings=settings)
+                for chunk in chunks
+            ]
             instruction = recipe.reduced
             body = "\n\n---\n\n".join(partials)
             chunks = prompt.split_text(body, budget)
@@ -228,29 +240,28 @@ class Summarizer(ABC):
 
         body = chunks[0] if chunks else body
         user = prompt.build_user_prompt(instruction, body, recipe.context)
-        return SummaryResult.model_validate_json(await self.complete(recipe.system, user, schema=recipe.schema))
+        return SummaryResult.model_validate_json(await self.complete(recipe.system, user, schema=recipe.schema, settings=settings))
 
     async def summarize(self, messages: list[dict[str, Any]], *, agent: str, project: str, device: str, background: str = "") -> SummaryResult:
         return await self.fold(messages, prompt.session_recipe(self.language, agent=agent, project=project, device=device, background=background))
 
-    async def summarize_project(self, records: list[dict[str, Any]], *, project: str) -> SummaryResult:
-        return await self.fold(records, prompt.overview_recipe(self.language, project=project))
+    async def summarize_project(self, records: list[dict[str, Any]], *, project: str, stage: dict[str, Any]) -> SummaryResult:
+        return await self.fold(records, prompt.overview_recipe(str(stage.get("system", "")), project=project), stage)
 
-    async def merge_memories(self, documents: list[dict[str, Any]], *, project: str, name: str) -> str:
-        system = prompt.memory_merge_system_prompt(self.language)
+    async def merge_memories(self, documents: list[dict[str, Any]], *, project: str, name: str, stage: dict[str, Any]) -> str:
         user = prompt.build_user_prompt(prompt.MEMORY_MERGE_INSTRUCTION, prompt.render_documents(documents), f"project: {project} / file: {name}")
         if prompt.estimate_tokens(user) * 2 > self.budget:
             msg = f"{name} and its counterpart do not fit the context budget of this provider"
             raise ValueError(msg)
-        return (await self.complete(system, user)).strip() + "\n"
+        return (await self.complete(str(stage.get("system", "")), user, settings=stage)).strip() + "\n"
 
-    async def judge_pair(self, records: list[dict[str, Any]], system: str, settings: dict[str, Any] | None = None) -> LinkVerdict:
+    async def judge_pair(self, records: list[dict[str, Any]], stage: dict[str, Any]) -> LinkVerdict:
         body = prompt.first_that_fits(prompt.render_documents(records), self.budget)
-        return await self.shaped(system, body, LinkVerdict, settings)
+        return await self.shaped(str(stage.get("system", "")), body, LinkVerdict, stage)
 
-    async def find_relations(self, note: list[dict[str, Any]], *, candidates: list[str]) -> NoteRelations:
+    async def find_relations(self, note: list[dict[str, Any]], *, candidates: list[str], stage: dict[str, Any]) -> NoteRelations:
         body = prompt.first_that_fits(prompt.render_documents(note), self.budget // 2)
         titles = prompt.first_that_fits("\n".join(f"- {title}" for title in candidates), self.budget // 2)
         user = prompt.build_user_prompt(prompt.RELATION_INSTRUCTION, f"{body}\n\n---\n\n{titles}", "")
-        answer = await self.complete(prompt.relation_system_prompt(self.language), user, schema=prompt.RELATIONS_JSON_SCHEMA)
+        answer = await self.complete(str(stage.get("system", "")), user, schema=prompt.RELATIONS_JSON_SCHEMA, settings=stage)
         return NoteRelations.model_validate_json(answer)

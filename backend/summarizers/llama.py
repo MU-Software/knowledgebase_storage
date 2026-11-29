@@ -29,10 +29,12 @@ class LlamaCppSummarizer(Summarizer):
             headers=headers,
             timeout=Timeout(provider.timeout_seconds, connect=provider.connect_timeout_seconds),
         )
-        self.retry_seconds = RETRY_SECONDS
+
+    async def close(self) -> None:
+        await self.client.aclose()
 
     async def post(self, payload: dict[str, Any]) -> dict[str, Any]:
-        for wait in (*self.retry_seconds, None):
+        for wait in (*RETRY_SECONDS[: self.retries], None):
             try:
                 response = await self.client.post("/chat/completions", json=payload)
             except TransportError as exc:

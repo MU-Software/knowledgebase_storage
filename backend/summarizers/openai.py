@@ -30,6 +30,9 @@ class OpenAISummarizer(Summarizer):
         super().__init__(provider, language)
         self.client = AsyncOpenAI(api_key=provider.api_key, timeout=Timeout(provider.timeout_seconds, connect=provider.connect_timeout_seconds))
 
+    async def close(self) -> None:
+        await self.client.close()
+
     def overflowed(self, exc: Exception) -> bool:
         return isinstance(exc, BadRequestError) and exc.code == "context_length_exceeded"
 
@@ -39,7 +42,7 @@ class OpenAISummarizer(Summarizer):
         if schema is not None:
             extra["text"] = {"format": {"type": "json_schema", "name": "result", "schema": schema, "strict": True}}
         try:
-            return await self.client.responses.create(
+            return await self.client.with_options(max_retries=self.retries).responses.create(
                 model=self.model,
                 instructions=system,
                 input=items,
