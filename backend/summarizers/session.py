@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -34,6 +35,7 @@ WRONG = frozenset({"contradicted"})
 MAX_VERIFIED = 12
 EXCERPT_CHARS = 3500
 MIN_CORRECTION_CHARS = 15
+HANGUL = re.compile("[\uac00-\ud7a3]")
 RESUMABLE_STAGES = ("session_explore", "session_chunk")
 
 
@@ -137,7 +139,8 @@ class SessionPipeline:
         for arrow in ("->", "→"):
             if arrow in wanted:
                 wanted = wanted.rsplit(arrow, 1)[1].strip()
-        return wanted if len(wanted) > MIN_CORRECTION_CHARS and wanted != original.strip() else ""
+        kept_language = HANGUL.search(wanted) is not None or HANGUL.search(original) is None
+        return wanted if len(wanted) > MIN_CORRECTION_CHARS and wanted != original.strip() and kept_language else ""
 
     async def verified(self, items: list[SessionItem], background: str) -> int:
         system, settings = self.stage("session_verify")
