@@ -335,7 +335,11 @@ class BackgroundService(ServiceImpl[JobRepository]):
             return await self.relation_payload(job.note_path or "")
         return self.payload(job)
 
-    async def claimed(self, job: Job) -> JobClaimed:
+    async def claimed(self, job: Job) -> JobClaimed | None:
+        if job.kind is JobKind.NOTE_RELATIONS and self.notes.repository.resolve(job.note_path or "") is None:
+            logger.info("dropping relations job %s: its note %s is gone", job.id, job.note_path)
+            await self.repository.drop(job)
+            return None
         records, targets = await self.payload_for(job)
         extra: dict[str, object] = {"transcript": records, "targets": targets, "prompts": await self.prompts.resolved()}
         if job.kind is JobKind.SESSION:

@@ -44,9 +44,10 @@ async def claim(
     provider: Annotated[str | None, Query(description="provider claiming for itself; decides whether background work is offered")] = None,
     min_age_seconds: Annotated[int, Query(ge=0, description="skip jobs whose last activity is more recent than this")] = 0,
 ) -> JobClaimed | Response:
-    if (job := await service.claim_next(worker, provider, min_age_seconds)) is None:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-    return await background.claimed(job)
+    while (job := await service.claim_next(worker, provider, min_age_seconds)) is not None:
+        if (claimed := await background.claimed(job)) is not None:
+            return claimed
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{job_id}/result")
