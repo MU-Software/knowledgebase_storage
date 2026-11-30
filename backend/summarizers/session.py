@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from pydantic import ValidationError
 
 from backend.schemas import SessionChunk, SessionHeader, SessionItem, SessionNote, SplitChoice, VerifyVerdict
-from backend.summarizers.base import ANSWER_TOKENS, ROUND_ANSWER_TOKENS, ROUND_TOKENS
+from backend.summarizers.base import ANSWER_TOKENS, ROUND_ANSWER_TOKENS, ROUND_TOKENS, capped
 from backend.summarizers.prompt import CHARS_PER_TOKEN, estimate_tokens
 
 if TYPE_CHECKING:
@@ -128,7 +128,7 @@ class SessionPipeline:
         if earlier:
             lines = "\n".join(f"- {item.request} → {item.outcome}"[:EARLIER_LINE_CHARS] for item in earlier[-EARLIER_ITEMS:])
             context += f"Earlier in this session:\n{lines}\n\n---\n\n"
-        result = await self.summarizer.shaped(system, f"{context}Session log:\n\n{chunk}", SessionChunk, settings)
+        result = await self.summarizer.shaped(system, f"{context}Session log:\n\n{chunk}", SessionChunk, capped(settings, CHUNK_ANSWER_TOKENS))
         for item in result.items:
             item.links = [link for link in item.links if quoted_in(link.quote, chunk)]
         return result.items
@@ -263,4 +263,4 @@ class SessionPipeline:
         if lines and sum(len(line) + 1 for line in lines) > room:
             cap = max(room // len(lines), MIN_HEADER_LINE_CHARS)
             lines = [line[:cap] for line in lines]
-        return await self.summarizer.shaped(system, "\n".join(lines), SessionHeader, settings)
+        return await self.summarizer.shaped(system, "\n".join(lines), SessionHeader, capped(settings, CHUNK_ANSWER_TOKENS))

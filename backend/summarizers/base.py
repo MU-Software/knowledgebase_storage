@@ -51,6 +51,12 @@ def braced(answer: str) -> str | None:
     return None if -1 in (start, end) else answer[start : end + 1]
 
 
+def capped(settings: dict[str, Any], reserved: int) -> dict[str, Any]:
+    if settings.get("thinking"):
+        return settings
+    return settings | {"max_tokens": min(int(settings.get("max_tokens", reserved)), reserved)}
+
+
 @dataclass
 class Toolbox:
     specs: list[dict[str, Any]]
@@ -163,7 +169,7 @@ class Summarizer(ABC):
         return await self.turn(messages, specs, schema, settings, last=last)
 
     async def rounds(self, system: str, user: str, tools: Toolbox, schema: dict[str, Any] | None, settings: dict[str, Any] | None) -> str:
-        chosen = {"max_tokens": ROUND_TOKENS, **(settings or {})}
+        chosen = capped({"max_tokens": ROUND_TOKENS, **(settings or {})}, ROUND_ANSWER_TOKENS)
         answer = min(chosen["max_tokens"], ROUND_ANSWER_TOKENS)
         budget = self.budget - answer - estimate_tokens(json.dumps(tools.specs))
         messages: list[dict[str, Any]] = [{"role": "system", "content": system}, {"role": "user", "content": user}]

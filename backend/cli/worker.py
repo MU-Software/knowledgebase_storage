@@ -432,7 +432,7 @@ async def process(api: AsyncClient, job: dict[str, Any], config: WorkerConfig, f
             logger.info("job %s done via %s", job_id, provider.name)
         return True
 
-    if busy or next_eligible_in is not None or not failed:
+    if not failed or next_eligible_in is not None:
         wait = next_eligible_in if next_eligible_in is not None else 0 if busy else rest
         logger.info("no provider could finish job %s now (%s); handing it back for %ds", job_id, "; ".join(errors) or "none failed", wait)
         await release(api, job_id, token, wait)

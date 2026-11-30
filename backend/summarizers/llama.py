@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 RETRY_SECONDS = (5.0, 20.0)
 ERROR_BODY_CHARS = 500
+TAIL_CHARS = 300
 NO_HAN = '^(?:[^"\\\\\\x00-\\x1F\\x7F' + HAN_RANGES + '\\U00020000-\\U0003FFFF]|\\\\["\\\\/bfnrt]|\\\\u00[0-9a-fA-F]{2})*$'
 UNPATTERNED = frozenset({"enum", "const", "pattern", "format"})
 
@@ -65,6 +66,13 @@ class LlamaCppSummarizer(Summarizer):
             raise HTTPStatusError(message, request=response.request, response=response)
         return response.json()
 
+    def answer_of(self, response: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+        choice = response["choices"][0]
+        if choice.get("finish_reason") == "length":
+            tail = (choice["message"].get("content") or "")[-TAIL_CHARS:]
+            logger.warning("the answer stopped at max_tokens %d; it ends with %r", payload["max_tokens"], tail)
+        return choice
+
     def overflowed(self, exc: Exception) -> bool:
         return isinstance(exc, HTTPStatusError) and exc.response.status_code == codes.BAD_REQUEST and "context" in exc.response.text.lower()
 
@@ -89,13 +97,12 @@ class LlamaCppSummarizer(Summarizer):
         payload = self.payload(messages, settings, schema)
         if not last:
             payload["tools"] = specs
-        return (await self.post(payload))["choices"][0]["message"]
+        return self.answer_of(await self.post(payload), payload)["message"]
 
     async def complete(self, system: str, user: str, *, schema: dict[str, Any] | None = None, settings: dict[str, Any] | None = None) -> str:
         chosen = settings or {}
-        choice = (await self.post(self.payload([{"role": "system", "content": system}, {"role": "user", "content": user}], chosen, schema)))[
-            "choices"
-        ][0]
+        payload = self.payload([{"role": "system", "content": system}, {"role": "user", "content": user}], chosen, schema)
+        choice = self.answer_of(await self.post(payload), payload)
         if choice.get("finish_reason") == "length" and chosen.get("thinking"):
             return await self.complete(system, user, schema=schema, settings=chosen | {"thinking": False})
         content = choice["message"].get("content") or ""
