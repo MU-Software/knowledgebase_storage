@@ -74,14 +74,6 @@ class LlamaCppSummarizer(Summarizer):
             logger.warning("the answer stopped at max_tokens %d; it ends with %r", payload["max_tokens"], tail)
         return choice
 
-    async def asked(self, payload: dict[str, Any], *, thinking: bool) -> dict[str, Any]:
-        choice = self.answer_of(await self.post(payload), payload)
-        if choice.get("finish_reason") != "length" or thinking:
-            return choice
-        logger.warning("asking again with presence_penalty %.1f", RESCUE_PRESENCE)
-        rescue = payload | {"presence_penalty": RESCUE_PRESENCE}
-        return self.answer_of(await self.post(rescue), rescue)
-
     def overflowed(self, exc: Exception) -> bool:
         return isinstance(exc, HTTPStatusError) and exc.response.status_code == codes.BAD_REQUEST and "context" in exc.response.text.lower()
 
@@ -106,14 +98,18 @@ class LlamaCppSummarizer(Summarizer):
         payload = self.payload(messages, settings, schema)
         if not last:
             payload["tools"] = specs
-        return (await self.asked(payload, thinking=bool(settings.get("thinking"))))["message"]
+        return self.answer_of(await self.post(payload), payload)["message"]
 
     async def complete(self, system: str, user: str, *, schema: dict[str, Any] | None = None, settings: dict[str, Any] | None = None) -> str:
         chosen = settings or {}
         payload = self.payload([{"role": "system", "content": system}, {"role": "user", "content": user}], chosen, schema)
-        choice = await self.asked(payload, thinking=bool(chosen.get("thinking")))
-        if choice.get("finish_reason") == "length" and chosen.get("thinking"):
-            return await self.complete(system, user, schema=schema, settings=chosen | {"thinking": False})
+        choice = self.answer_of(await self.post(payload), payload)
+        if choice.get("finish_reason") == "length":
+            if chosen.get("thinking"):
+                return await self.complete(system, user, schema=schema, settings=chosen | {"thinking": False})
+            logger.warning("asking again with presence_penalty %.1f", RESCUE_PRESENCE)
+            payload["presence_penalty"] = RESCUE_PRESENCE
+            choice = self.answer_of(await self.post(payload), payload)
         content = choice["message"].get("content") or ""
         if schema is None:
             return content
