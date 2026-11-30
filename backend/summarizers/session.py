@@ -189,6 +189,27 @@ class SessionPipeline:
             previous = decided[number]
         return decided
 
+    async def summarized(self, group: list[int], segments: list[str], background: str, found: dict[int, SessionItem]) -> None:
+        chunk = "\n\n".join(segments[number - 1] for number in group)
+        earlier = [found[number] for number in sorted(found) if number < group[0]]
+        try:
+            together = await self.chunk_items(chunk, background, earlier)
+        except ValueError as exc:
+            if len(group) == 1:
+                raise
+            logger.warning("the answer for the whole chunk did not parse, so each request is summarized alone: %s", str(exc)[:200])
+            together = []
+        for item in together:
+            if item.number in group and item.number not in found:
+                found[item.number] = item
+        for number in group:
+            if number in found:
+                continue
+            alone = await self.chunk_items(segments[number - 1], background, [found[k] for k in sorted(found) if k < number])
+            for item in alone:
+                if item.number == number:
+                    found[number] = item
+
     async def run(self, segments: list[str], background: str, found: dict[int, SessionItem], report: Report) -> SessionNote:
         chunk_system, chunk_settings = self.stage("session_chunk")
         explore_system, explore_settings = self.stage("session_explore")
@@ -210,18 +231,7 @@ class SessionPipeline:
                 continue
             logger.info("chunk %d/%d covers requests %s", position, len(groups), group)
             await report(f"chunk {position}/{len(groups)}")
-            chunk = "\n\n".join(segments[number - 1] for number in group)
-            earlier = [found[number] for number in sorted(found) if number < group[0]]
-            for item in await self.chunk_items(chunk, background, earlier):
-                if item.number in group and item.number not in found:
-                    found[item.number] = item
-            for number in group:
-                if number in found:
-                    continue
-                alone = await self.chunk_items(segments[number - 1], background, [found[k] for k in sorted(found) if k < number])
-                for item in alone:
-                    if item.number == number:
-                        found[number] = item
+            await self.summarized(group, segments, background, found)
             await report(f"chunk {position}/{len(groups)} done", done=True)
 
         items = [found[number].model_copy(deep=True) for number in sorted(found)]
